@@ -7,7 +7,7 @@ import {
   getDirtLevel,
 } from '../constants.js';
 import { resolveEnding } from './EndingResolver.js';
-import { generateTrack } from './TrackGenerator.js';
+import { createRandomSeed, generateTrack } from './TrackGenerator.js';
 
 // Physics & timing constants tuned for 4800-unit scenic forest run (~60-68s at BASE_RUN_SPEED = 78)
 export const GRAVITY = -300;
@@ -39,13 +39,18 @@ const MAX_SUBSTEP_DT = 1 / 60;
  * identically in Three.js main loop and headless Vitest unit suites.
  */
 export class GameplayManager {
-  constructor({ seed = 2026 } = {}) {
-    this.initialSeed = seed;
+  constructor({ seed } = {}) {
+    this.seed = null;
     this.reset(seed);
   }
 
-  reset(seed = this.initialSeed) {
-    this.seed = seed !== undefined ? seed : this.initialSeed;
+  reset(seed) {
+    if (seed !== undefined && seed !== null) {
+      const normalized = Number(seed);
+      this.seed = Number.isFinite(normalized) ? normalized : 2026;
+    } else {
+      this.seed = createRandomSeed(this.seed);
+    }
     const track = generateTrack({ seed: this.seed });
 
     this.phase = 'idle';
@@ -523,6 +528,9 @@ export class GameplayManager {
   }
 
   _checkFlowerCollisions(events) {
+    // While clumsily tripping/faceplanting in mud, Naruto does not snag elevated flowers
+    if (this.phase === 'tripping') return;
+
     const narutoTop = this.narutoY + NARUTO_BODY_HEIGHT;
     const narutoBottom = this.narutoY;
 
@@ -683,6 +691,7 @@ export class GameplayManager {
 
   getState() {
     return {
+      seed: this.seed,
       phase: this.phase,
       distance: this.distance,
       progress: Math.min(1, Math.max(0, this.distance / RUN_DISTANCE)),

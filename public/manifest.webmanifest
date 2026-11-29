@@ -1,0 +1,11 @@
+{
+  "name": "Наруто и Саске: Путь к Сердцу 🌸",
+  "short_name": "Наруто и Саске",
+  "description": "Романтический HD-2D забег сквозь леса Конохи к Зеркальному озеру",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1320",
+  "theme_color": "#162840"
+}

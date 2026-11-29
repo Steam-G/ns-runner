@@ -10,13 +10,15 @@ import { AudioSystem } from './audio/index.js';
 import { UIManager } from './ui/index.js';
 import { WorldScene } from './world/WorldScene.js';
 
+const POST_CUTSCENE_HOLD_SEC = 1.8;
+
 function bootstrapGame() {
   const container = document.getElementById('app') || document.body;
 
-  // 1. Core subsystems
+  // 1. Core subsystems (no fixed seed so every normal session gets a fresh track)
   const spriteAtlas = createSpriteAtlas();
   const persistence = new EndingsPersistence();
-  const gameplay = new GameplayManager({ seed: 2026 });
+  const gameplay = new GameplayManager();
   const audio = new AudioSystem();
 
   // Initialize Web Audio non-blockingly
@@ -28,38 +30,176 @@ function bootstrapGame() {
     spriteAtlas,
   });
 
-  // 3. Cutscene runtime state
+  // 3. Cutscene & Pause runtime state
   let activeCutscene = null;
   let lastCutsceneFrame = null;
   let cutsceneElapsed = 0;
+  let postCutsceneHoldElapsed = 0;
   let endingScreenShown = false;
 
-  // 4. Konoha Scroll HUD, Speech Bubbles & Endings Memory Album UI
+  let isPaused = false;
+  let pauseReason = 'manual'; // 'manual' | 'auto' | 'portrait'
+  let hasInteracted = false;
+  let rotateWarningDismissed = false;
+  let lastNow = performance.now();
+
+  // 4. Konoha Scroll HUD, Pause Modal, Portrait Rotate Overlay & Endings Memory Album UI
   const ui = new UIManager({
     container,
     portraitRenderer: spriteAtlas.portrait,
     bouquetIconGetter: (stage) => spriteAtlas.bouquet.getDataURL(stage),
     persistence,
     onStart: () => {
+      tryEnterMobileLandscapeFullscreen();
       startGame();
     },
     onRestart: () => {
       restartGame();
     },
     onToggleMute: () => {
+      hasInteracted = true;
       audio.init().catch(() => {});
       const muted = audio.toggleMute();
       return muted;
     },
+    onTogglePause: (explicitState) => {
+      hasInteracted = true;
+      if (typeof explicitState === 'boolean') {
+        return explicitState ? pauseGame('manual') : resumeGame();
+      }
+      return isPaused ? resumeGame() : pauseGame('manual');
+    },
+    onResume: () => {
+      hasInteracted = true;
+      return resumeGame();
+    },
+    onVolumeChange: (vol0to1) => {
+      hasInteracted = true;
+      setVolume(vol0to1);
+    },
+    onDismissRotateWarning: () => {
+      hasInteracted = true;
+      rotateWarningDismissed = true;
+      ui.setRotateOverlayVisible?.(false);
+      if (!document.hidden) {
+        audio.setSystemSuspended?.(false);
+      }
+    },
   });
 
+  // Sync initial volume slider state
+  if (typeof ui.setVolumeState === 'function') {
+    const initVol = typeof audio.getVolume === 'function' ? audio.getVolume() : audio.volume ?? 0.85;
+    ui.setVolumeState(initVol);
+  }
+
+  function isMobilePortraitViewport() {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 720;
+    return h > w && w <= 960;
+  }
+
+  function tryEnterMobileLandscapeFullscreen() {
+    const isCoarseOrCompact =
+      Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) ||
+      Math.min(window.innerWidth || 1280, window.innerHeight || 720) <= 600;
+    if (!isCoarseOrCompact) return;
+
+    try {
+      const docEl = document.documentElement;
+      const fsPromise = docEl?.requestFullscreen?.();
+      if (fsPromise && typeof fsPromise.then === 'function') {
+        fsPromise
+          .then(() => {
+            screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+          })
+          .catch(() => {
+            screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+          });
+      } else {
+        screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+      }
+    } catch {
+      // Safe no-op on browsers that disallow programmatic fullscreen/orientation lock
+    }
+  }
+
+  function clearPauseState() {
+    isPaused = false;
+    pauseReason = 'manual';
+    lastNow = performance.now();
+    audio.setPausedDuck?.(false);
+    if (!document.hidden && !(isMobilePortraitViewport() && !rotateWarningDismissed)) {
+      audio.setSystemSuspended?.(false);
+    }
+    ui.hidePauseModal?.();
+  }
+
+  function pauseGame(reason = 'manual') {
+    const st = gameplay.getState();
+    if (st.phase === 'idle' || st.phase === 'ended') {
+      return false;
+    }
+
+    isPaused = true;
+    pauseReason = reason;
+    lastNow = performance.now();
+
+    if (reason === 'auto' || reason === 'portrait') {
+      audio.setSystemSuspended?.(true);
+    } else {
+      audio.setPausedDuck?.(true);
+    }
+
+    ui.showPauseModal?.({ reason });
+    return true;
+  }
+
+  function resumeGame() {
+    if (!isPaused) return false;
+
+    isPaused = false;
+    pauseReason = 'manual';
+    lastNow = performance.now();
+
+    audio.setPausedDuck?.(false);
+    if (!document.hidden) {
+      audio.setSystemSuspended?.(false);
+    }
+    ui.hidePauseModal?.();
+    return true;
+  }
+
+  function evaluateViewportOrientation() {
+    const portraitActive = isMobilePortraitViewport() && !rotateWarningDismissed;
+    ui.setRotateOverlayVisible?.(portraitActive);
+
+    if (portraitActive) {
+      const st = gameplay.getState();
+      if (st.phase !== 'idle' && st.phase !== 'ended') {
+        pauseGame('portrait');
+      } else {
+        audio.setSystemSuspended?.(true);
+      }
+    } else if (!document.hidden) {
+      // Returned to landscape: restore audio readiness while keeping Pause Modal open if paused!
+      audio.setSystemSuspended?.(false);
+      if (isPaused) {
+        audio.setPausedDuck?.(true);
+      }
+    }
+  }
+
   function startGame() {
+    hasInteracted = true;
     audio.init().catch(() => {});
     activeCutscene = null;
     lastCutsceneFrame = null;
     cutsceneElapsed = 0;
+    postCutsceneHoldElapsed = 0;
     endingScreenShown = false;
 
+    clearPauseState();
     ui.hideStartScreen();
     ui.hideEndingScreen();
     ui.closeAlbumModal();
@@ -70,34 +210,46 @@ function bootstrapGame() {
     ui.updateHUD(state, {
       bouquetStageName: BOUQUET_STAGES[state.bouquetStage]?.name,
     });
+
+    evaluateViewportOrientation();
     return state;
   }
 
-  function restartGame() {
+  function restartGame(seed) {
+    hasInteracted = true;
     audio.init().catch(() => {});
     activeCutscene = null;
     lastCutsceneFrame = null;
     cutsceneElapsed = 0;
+    postCutsceneHoldElapsed = 0;
     endingScreenShown = false;
 
+    clearPauseState();
     ui.hideStartScreen();
     ui.hideEndingScreen();
     ui.closeAlbumModal();
     ui.clearSpeechBubbles();
 
-    gameplay.reset();
+    if (seed !== undefined) {
+      gameplay.reset(seed);
+    } else {
+      gameplay.reset();
+    }
     const state = gameplay.start();
     audio.startRunMusic(state.biomeId || 'thicket');
 
-    // Update world & HUD immediately so camera snaps cleanly to start
     world.update(0.016, state, null);
     ui.updateHUD(state, {
       bouquetStageName: BOUQUET_STAGES[state.bouquetStage]?.name,
     });
+
+    evaluateViewportOrientation();
     return state;
   }
 
   function triggerJump() {
+    if (isPaused) return false;
+    hasInteracted = true;
     audio.init().catch(() => {});
     return gameplay.jump();
   }
@@ -109,13 +261,28 @@ function bootstrapGame() {
     return nowMuted;
   }
 
+  function setVolume(vol) {
+    const clamped = Math.max(0, Math.min(1, Number(vol)));
+    if (!Number.isFinite(clamped)) return audio.getVolume?.() ?? 0.85;
+    audio.setVolume(clamped);
+    if (clamped > 0 && audio.isMuted()) {
+      audio.setMuted(false);
+      ui.setMutedState(false);
+    }
+    ui.setVolumeState?.(clamped);
+    return clamped;
+  }
+
   function forceFinishWith({ flowerScore = 0, mudHits = 0 } = {}) {
+    hasInteracted = true;
     audio.init().catch(() => {});
     activeCutscene = null;
     lastCutsceneFrame = null;
     cutsceneElapsed = 0;
+    postCutsceneHoldElapsed = 0;
     endingScreenShown = false;
 
+    clearPauseState();
     ui.hideStartScreen();
     ui.hideEndingScreen();
     ui.closeAlbumModal();
@@ -124,7 +291,6 @@ function bootstrapGame() {
     const state = gameplay.forceFinishWith({ flowerScore, mudHits });
     audio.setBiome('lake');
 
-    // Immediately snap 3D world & HUD to Biome 3 lake approach
     world.update(0.016, state, null);
     ui.updateHUD(state, {
       bouquetStageName: BOUQUET_STAGES[state.bouquetStage]?.name,
@@ -194,6 +360,7 @@ function bootstrapGame() {
             bouquetStage: stateSnapshot.bouquetStage,
           });
           cutsceneElapsed = 0;
+          postCutsceneHoldElapsed = 0;
           lastCutsceneFrame = activeCutscene.update(0);
           endingScreenShown = false;
           break;
@@ -205,7 +372,7 @@ function bootstrapGame() {
     }
   }
 
-  function stepCutscene(dt, stateSnapshot) {
+  function stepCutscene(dt) {
     if (!activeCutscene) return null;
 
     cutsceneElapsed += dt;
@@ -242,33 +409,43 @@ function bootstrapGame() {
       world.triggerEndingParticles(frame.particleEvent.type, frame.particleEvent);
     }
 
+    // Hold 1.8s after cutscene completion so players savor the lakeside pose & water reflection!
     if (frame.completed && !endingScreenShown) {
-      endingScreenShown = true;
-      const finalState = gameplay.markEnded();
-      const endingResult =
-        finalState.endingResult ||
-        resolveEnding({
-          dirtLevel: finalState.dirtLevel,
-          bouquetStage: finalState.bouquetStage,
-          flowerScore: finalState.flowerScore,
-          mudHits: finalState.mudHits,
-        });
-      const unlockedEndings = persistence.unlock(endingResult.id);
+      postCutsceneHoldElapsed += dt;
+      if (postCutsceneHoldElapsed >= POST_CUTSCENE_HOLD_SEC) {
+        endingScreenShown = true;
+        const finalState = gameplay.markEnded();
+        const endingResult =
+          finalState.endingResult ||
+          resolveEnding({
+            dirtLevel: finalState.dirtLevel,
+            bouquetStage: finalState.bouquetStage,
+            flowerScore: finalState.flowerScore,
+            mudHits: finalState.mudHits,
+          });
+        const unlockedEndings = persistence.unlock(endingResult.id);
 
-      ui.showEndingScreen({
-        endingResult,
-        stateSnapshot: finalState,
-        unlockedEndings,
-        allEndingsMeta: ALL_ENDINGS_META,
-      });
+        ui.showEndingScreen({
+          endingResult,
+          stateSnapshot: finalState,
+          unlockedEndings,
+          allEndingsMeta: ALL_ENDINGS_META,
+        });
+      }
     }
 
     return frame;
   }
 
-  // 5. Keyboard & Pointer Controls
+  function isAlbumModalOpen() {
+    const albumEl = ui.endingsAlbum?.albumOverlay;
+    return Boolean(albumEl && !albumEl.classList.contains('ns-hidden'));
+  }
+
+  // 5. Keyboard, Pointer, Visibility & Orientation Listeners
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
+    hasInteracted = true;
 
     if (e.code === 'KeyM') {
       const next = audio.toggleMute();
@@ -277,6 +454,32 @@ function bootstrapGame() {
     }
 
     const st = gameplay.getState();
+
+    // Pause / Resume keyboard controls
+    if (isPaused) {
+      if (e.code === 'Escape' && isAlbumModalOpen()) {
+        return; // Let UIManager close Album modal first
+      }
+      if (e.code === 'Space' || e.code === 'KeyP' || e.code === 'Escape') {
+        e.preventDefault();
+        resumeGame();
+        return;
+      }
+      if (e.code === 'KeyR') {
+        e.preventDefault();
+        restartGame();
+        return;
+      }
+      return;
+    }
+
+    if (e.code === 'KeyP' || (e.code === 'Escape' && !isAlbumModalOpen())) {
+      if (st.phase !== 'idle' && st.phase !== 'ended') {
+        e.preventDefault();
+        pauseGame('manual');
+        return;
+      }
+    }
 
     if (e.code === 'KeyR') {
       if (st.phase !== 'idle') {
@@ -303,6 +506,8 @@ function bootstrapGame() {
   if (world.canvas) {
     world.canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== undefined && e.button !== 0) return;
+      hasInteracted = true;
+      if (isPaused) return;
       const st = gameplay.getState();
       if (st.phase === 'running' || st.phase === 'tripping' || st.phase === 'stumbling') {
         triggerJump();
@@ -310,13 +515,64 @@ function bootstrapGame() {
     });
   }
 
-  // 6. Main RequestAnimationFrame Loop
-  let lastNow = performance.now();
+  // Technical Auto-Pause on Tab Hidden / Window Blur (keeps Pause Modal open upon return!)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      audio.setSystemSuspended?.(true);
+      if (hasInteracted) {
+        const st = gameplay.getState();
+        if (st.phase !== 'idle' && st.phase !== 'ended') {
+          pauseGame('auto');
+        }
+      }
+    } else {
+      lastNow = performance.now();
+      const portraitBlocked = isMobilePortraitViewport() && !rotateWarningDismissed;
+      if (!portraitBlocked) {
+        audio.setSystemSuspended?.(false);
+        if (isPaused) {
+          audio.setPausedDuck?.(true);
+        }
+      }
+    }
+  });
 
+  window.addEventListener('blur', () => {
+    if (!hasInteracted) return;
+    const st = gameplay.getState();
+    if (st.phase !== 'idle' && st.phase !== 'ended') {
+      pauseGame('auto');
+    } else {
+      audio.setSystemSuspended?.(true);
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    lastNow = performance.now();
+    const portraitBlocked = isMobilePortraitViewport() && !rotateWarningDismissed;
+    if (!portraitBlocked && !document.hidden) {
+      audio.setSystemSuspended?.(false);
+      if (isPaused) {
+        audio.setPausedDuck?.(true);
+      }
+    }
+  });
+
+  window.addEventListener('resize', evaluateViewportOrientation);
+  window.addEventListener('orientationchange', evaluateViewportOrientation);
+
+  // 6. Main RequestAnimationFrame Loop
   function frameLoop(now) {
     const rawDt = (now - lastNow) / 1000;
     lastNow = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.08);
+
+    if (isPaused) {
+      // Keep 3D viewport rendered smoothly with 0 gameplay/cutscene dt accumulation
+      world.update(0, gameplay.getState(), lastCutsceneFrame);
+      requestAnimationFrame(frameLoop);
+      return;
+    }
 
     const { stateSnapshot, events } = gameplay.update(dt);
     if (events.length > 0) {
@@ -325,7 +581,7 @@ function bootstrapGame() {
 
     let cutsceneFrame = lastCutsceneFrame;
     if (gameplay.getState().phase === 'cutscene') {
-      cutsceneFrame = stepCutscene(dt, gameplay.getState());
+      cutsceneFrame = stepCutscene(dt);
     }
 
     const latestState = gameplay.getState();
@@ -342,22 +598,30 @@ function bootstrapGame() {
     requestAnimationFrame(frameLoop);
   }
 
-  // Render initial scenic Start Screen frame immediately
+  // Render initial scenic Start Screen frame & check initial mobile orientation
   const initialState = gameplay.getState();
   world.update(0.016, initialState, null);
+  evaluateViewportOrientation();
   requestAnimationFrame(frameLoop);
 
   // 7. Deterministic QA & Automation Bridge
   const gameApi = {
     start: () => startGame(),
-    restart: () => restartGame(),
+    restart: (seed) => restartGame(seed),
     jump: () => triggerJump(),
+    pause: (reason = 'manual') => pauseGame(reason),
+    resume: () => resumeGame(),
+    isPaused: () => isPaused,
     getState: () => ({
       ...gameplay.getState(),
       muted: audio.isMuted(),
+      volume: typeof audio.getVolume === 'function' ? audio.getVolume() : audio.volume ?? 0.85,
+      paused: isPaused,
+      pauseReason: isPaused ? pauseReason : null,
     }),
     forceFinishWith: (opts) => forceFinishWith(opts),
     setMuted: (muted) => setMuted(muted),
+    setVolume: (vol) => setVolume(vol),
   };
 
   window.__GAME__ = gameApi;

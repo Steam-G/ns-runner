@@ -222,8 +222,10 @@ function drawSasukeTorso(grid, tx, ty, leanLeft = 0) {
 export function buildSasukeGrid(poseName, frameIndex = 0, heldBouquetStage = 0) {
   const pose = normalizeSasukePose(poseName);
   const f = Math.abs(Math.floor(frameIndex || 0));
+  const bStage = Math.max(0, Math.min(5, Math.floor(heldBouquetStage || 0)));
   const breatheY = f % 4 >= 2 ? 1 : 0;
   const grid = new PixelGrid(64, 64);
+  let bouquetAnchor = null;
 
   if (pose === 'idle_wait') {
     // Standing coolly with arms crossed over chest
@@ -236,14 +238,19 @@ export function buildSasukeGrid(poseName, frameIndex = 0, heldBouquetStage = 0) 
     drawSasukeArm(grid, 28, 32 + breatheY, 27, 36 + breatheY, 35, 36 + breatheY, true);
     drawSasukeArm(grid, 37, 32 + breatheY, 38, 37 + breatheY, 29, 37 + breatheY, false);
   } else if (pose === 'sigh') {
-    // Tired "Usuratonkachi..." — eyes closed, right hand raised to forehead, left hand on hip
+    // Tired "Usuratonkachi..." — eyes closed, front hand raised to forehead, side hand on hip (or holding bouquet)
     drawSasukeLeg(grid, 30, 44, 28, 59, false);
     drawSasukeTorso(grid, 33, 30, 0);
     drawSasukeLeg(grid, 35, 44, 37, 59, true);
     drawSasukeHead(grid, 32, 20, { expression: 'sigh', sighPuff: f % 2 === 0 });
 
     drawSasukeArm(grid, 29, 32, 23, 26, 27, 20, true); // hand at temple/forehead
-    drawSasukeArm(grid, 37, 32, 41, 37, 37, 42, false); // hand on hip
+    if (bStage > 0) {
+      drawSasukeArm(grid, 37, 32, 41, 36, 40, 38, false);
+      bouquetAnchor = { x: 40, y: 36, upright: false };
+    } else {
+      drawSasukeArm(grid, 37, 32, 41, 37, 37, 42, false);
+    }
   } else if (pose === 'take_bouquet') {
     // Reaching out both arms toward Naruto on the left to accept/cradle the bouquet
     drawSasukeArm(grid, 29, 32 + breatheY, 23, 35 + breatheY, 18, 34 + breatheY, true);
@@ -253,21 +260,24 @@ export function buildSasukeGrid(poseName, frameIndex = 0, heldBouquetStage = 0) 
     drawSasukeHead(grid, 32, 19 + breatheY, { expression: 'warm' });
     drawSasukeArm(grid, 36, 32 + breatheY, 28, 36 + breatheY, 20, 35 + breatheY, false);
 
-    grid.applyOutline();
-    if (heldBouquetStage > 0) {
-      drawHeldBouquetOnCharacter(grid, 17, 33 + breatheY, heldBouquetStage, f, { upright: true });
+    if (bStage > 0) {
+      bouquetAnchor = { x: 17, y: 33 + breatheY, upright: true };
     }
-    return grid;
   } else if (pose === 'hold_hands') {
-    // Standing close, reaching hand forward-down-left to firmly clasp Naruto's hand + warm half-smile!
+    // Standing close, reaching front hand forward-down-left to clasp Naruto's hand + holding bouquet at hip!
     drawSasukeArm(grid, 29, 32 + breatheY, 23, 36 + breatheY, 17, 39 + breatheY, true);
     drawSasukeLeg(grid, 29, 44, 26, 59, false);
     drawSasukeTorso(grid, 32, 29 + breatheY, 1);
     drawSasukeLeg(grid, 34, 44, 36, 59, true);
     drawSasukeHead(grid, 31, 19 + breatheY, { expression: 'warm' });
-    drawSasukeArm(grid, 36, 32 + breatheY, 39, 37 + breatheY, 36, 42 + breatheY, false);
+    if (bStage > 0) {
+      drawSasukeArm(grid, 36, 32 + breatheY, 40, 36 + breatheY, 40, 38 + breatheY, false);
+      bouquetAnchor = { x: 40, y: 36 + breatheY, upright: false };
+    } else {
+      drawSasukeArm(grid, 36, 32 + breatheY, 39, 37 + breatheY, 36, 42 + breatheY, false);
+    }
   } else if (pose === 'wipe_cheek') {
-    // Leaning gently left, extending right arm up-left to tenderly wipe mud off Naruto's cheek!
+    // Leaning gently left, extending front arm up-left to wipe mud off Naruto's cheek + side arm holding bouquet!
     const wipeShift = f % 2 === 0 ? 0 : -1;
     drawSasukeLeg(grid, 29, 44, 25, 59, false);
     drawSasukeTorso(grid, 32, 29, 2);
@@ -275,18 +285,31 @@ export function buildSasukeGrid(poseName, frameIndex = 0, heldBouquetStage = 0) 
     drawSasukeHead(grid, 29, 19, { expression: 'warm' });
 
     // Gentle outstretched arm reaching Naruto's cheek at left edge
-    drawSasukeArm(grid, 35, 31, 23, 27, 13, 23 + wipeShift, false);
+    drawSasukeArm(grid, 31, 31, 22, 27, 13, 23 + wipeShift, false);
     // Soft white handkerchief/cloth corner in Sasuke's hand
     grid.fillRect(10, 22 + wipeShift, 3, 3, PALETTE.white);
     grid.setPixel(10, 24 + wipeShift, PALETTE.mudMid);
+
+    // Side arm holding Naruto's bouquet at hip (or resting at hip)
+    if (bStage > 0) {
+      drawSasukeArm(grid, 35, 32, 39, 36, 40, 38, false);
+      bouquetAnchor = { x: 40, y: 36, upright: false };
+    } else {
+      drawSasukeArm(grid, 35, 32, 38, 37, 36, 41, false);
+    }
   } else if (pose === 'kiss_cheek') {
-    // Leaning smoothly left, eyes closed, warm blush, kissing Naruto's cheek!
+    // Leaning smoothly left, eyes closed, warm blush, kissing Naruto's cheek while cradling bouquet in side hand!
     drawSasukeArm(grid, 28, 32, 21, 35, 16, 35, true);
     drawSasukeLeg(grid, 29, 44, 25, 59, false);
     drawSasukeTorso(grid, 31, 30, 4);
     drawSasukeLeg(grid, 34, 44, 38, 59, true);
     drawSasukeHead(grid, 25, 20, { expression: 'kiss' });
-    drawSasukeArm(grid, 34, 32, 26, 34, 19, 33, false);
+    if (bStage > 0) {
+      drawSasukeArm(grid, 34, 32, 38, 36, 39, 38, false);
+      bouquetAnchor = { x: 40, y: 36, upright: false };
+    } else {
+      drawSasukeArm(grid, 34, 32, 26, 34, 19, 33, false);
+    }
   } else if (pose === 'halt_palm_distant') {
     // Arm extended straight forward to the LEFT, palm raised vertically stopping muddy Naruto at 2.8u!
     drawSasukeLeg(grid, 30, 44, 28, 59, false);
@@ -303,6 +326,11 @@ export function buildSasukeGrid(poseName, frameIndex = 0, heldBouquetStage = 0) 
   }
 
   grid.applyOutline();
+  if (bouquetAnchor && bStage > 0) {
+    drawHeldBouquetOnCharacter(grid, bouquetAnchor.x, bouquetAnchor.y, bStage, f, {
+      upright: bouquetAnchor.upright,
+    });
+  }
   return grid;
 }
 

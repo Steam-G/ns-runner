@@ -176,8 +176,8 @@ export class WorldScene {
     const initH = this.container.clientHeight || window.innerHeight || 720;
 
     this.camera = new THREE.PerspectiveCamera(38, initW / Math.max(1, initH), 0.1, 110);
-    this.cameraPos = new THREE.Vector3(2.5, 2.1, 9.4);
-    this.cameraLookAt = new THREE.Vector3(2.5, 1.68, 0.0);
+    this.cameraPos = new THREE.Vector3(2.4, 2.26, 8.85);
+    this.cameraLookAt = new THREE.Vector3(2.4, 2.18, 0.0);
     this.camera.position.copy(this.cameraPos);
     this.camera.lookAt(this.cameraLookAt);
 
@@ -697,54 +697,60 @@ export class WorldScene {
       }
     }
 
-    // Keep Sasuke's received bouquet visible at his side even when he leans in for kiss_cheek / hold_hands!
-    if (
-      bouquetOnSasuke &&
-      bStage > 0 &&
-      sasukePose !== 'take_bouquet' &&
-      this.atlas?.bouquet?.getTexture
-    ) {
-      const bTex = this.atlas.bouquet.getTexture(bStage, Math.floor(this.time * 6) % 4);
-      if (bTex) {
-        this.sasukeBouquetMesh.visible = true;
-        this.sasukeBouquetMat.map = bTex;
-        this.sasukeBouquetMat.needsUpdate = true;
-        this.sasukeBouquetMesh.position.set(sasukeX + 0.36, 0.68, 0.26);
-      }
-    } else {
-      this.sasukeBouquetMesh.visible = false;
-    }
+    // Sasuke's held bouquet is now rendered directly in Sasuke's hand inside sasukeSprites.js
+    this.sasukeBouquetMesh.visible = false;
 
-    // Cinematic PerspectiveCamera target framing & smooth lake cutscene dolly!
+    // Cinematic PerspectiveCamera framing:
+    // - Biomes 1 & 2 (lakeWeight ≈ 0): keeps grass shoreline cleanly near bottom ~12% of viewport
+    //   (no giant brown underground wall!) while keeping high-branch +2 flowers below the top HUD.
+    // - Biome 3 (lakeWeight -> 1): smoothly reveals the foreground Mirror Lake planar reflection!
+    const aspect = this.camera.aspect || 16 / 9;
+    const narrowZScale = Math.max(0.42, Math.min(1.0, aspect / 1.35));
+    const narrowLeadScale = Math.max(0.35, Math.min(1.0, aspect / 1.3));
+    const lakeReveal = THREE.MathUtils.smoothstep(
+      stateSnapshot.distance,
+      BIOMES.glade.end - 180,
+      BIOMES.glade.end + 260
+    );
+
     let targetCamX;
     let targetCamY;
     let targetCamZ;
     let targetLookY;
 
     if (stateSnapshot.phase === 'idle') {
-      targetCamX = narutoX + 2.4 + Math.sin(this.time * 0.45) * 0.35;
-      targetCamY = 2.08 + Math.sin(this.time * 0.7) * 0.05;
-      targetCamZ = 9.2;
-      targetLookY = 1.65;
+      const idleLead = 2.35 * narrowLeadScale;
+      targetCamX = narutoX + idleLead + Math.sin(this.time * 0.45) * 0.3;
+      targetCamY = 2.26 + Math.sin(this.time * 0.7) * 0.04;
+      targetCamZ = 8.85 / narrowZScale;
+      targetLookY = 2.18;
     } else if (inCutscene || stateSnapshot.phase === 'cutscene' || stateSnapshot.phase === 'ended') {
       // Frame Naruto & Sasuke + full glassy Lake Reflection below them!
       const centerPairX = (narutoX + sasukeX) * 0.5;
       targetCamX = centerPairX;
       targetCamY = 1.48;
-      targetCamZ = THREE.MathUtils.clamp(8.4 / Math.max(0.85, cameraZoom), 6.2, 8.8);
+      targetCamZ = THREE.MathUtils.clamp(8.4 / Math.max(0.85, cameraZoom), 6.2, 8.8) / narrowZScale;
       targetLookY = 0.62;
     } else {
-      // Runner framing: lead ahead of Naruto so upcoming obstacles & high branches read clearly
-      const approachLake = THREE.MathUtils.smoothstep(
+      // Runner framing: lead ahead of Naruto, smoothly transitioning to Mirror Lake framing in Biome 3
+      const approachSasuke = THREE.MathUtils.smoothstep(
         stateSnapshot.distance,
         RUN_DISTANCE - 320,
         RUN_DISTANCE
       );
-      const lead = THREE.MathUtils.lerp(2.95, 1.1, approachLake);
-      targetCamX = narutoX + lead;
-      targetCamY = 2.12 + narutoY * 0.24 - approachLake * 0.38;
-      targetCamZ = THREE.MathUtils.lerp(9.5, 8.3, approachLake);
-      targetLookY = THREE.MathUtils.lerp(1.68 + narutoY * 0.18, 0.95, approachLake);
+      const baseLead = THREE.MathUtils.lerp(2.85, 1.1, approachSasuke) * narrowLeadScale;
+      targetCamX = narutoX + baseLead;
+
+      const forestCamY = 2.28 + narutoY * 0.18;
+      const lakeCamY = THREE.MathUtils.lerp(1.82 + narutoY * 0.18, 1.54, approachSasuke);
+      targetCamY = THREE.MathUtils.lerp(forestCamY, lakeCamY, lakeReveal);
+
+      const forestLookY = 2.20 + narutoY * 0.14;
+      const lakeLookY = THREE.MathUtils.lerp(1.32 + narutoY * 0.14, 0.78, approachSasuke);
+      targetLookY = THREE.MathUtils.lerp(forestLookY, lakeLookY, lakeReveal);
+
+      const baseCamZ = THREE.MathUtils.lerp(8.85, 8.35, lakeReveal);
+      targetCamZ = baseCamZ / narrowZScale;
     }
 
     // Snap immediately if camera jumped a huge distance (e.g. forceFinishWith or restart!)

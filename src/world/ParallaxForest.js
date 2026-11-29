@@ -321,14 +321,14 @@ function buildForestTextures() {
     }
   }, true);
 
-  // 9. Deep Sub-Soil Strip BELOW water level
+  // 9. Deep Sub-Soil Strip BELOW water level (dark shadowed forest moss/earth, never a bright brown wall)
   const subSoilTex = createPixelCanvas(128, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#1a1110';
+    ctx.fillStyle = '#0f1714';
     ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 60; i++) {
       const px = Math.floor(rng() * (w - 8));
       const py = Math.floor(rng() * (h - 6));
-      ctx.fillStyle = i % 3 === 0 ? '#291a17' : '#211513';
+      ctx.fillStyle = i % 3 === 0 ? '#18241e' : '#141c18';
       ctx.fillRect(px, py, 6 + (i % 4), 3 + (i % 3));
     }
   }, true);

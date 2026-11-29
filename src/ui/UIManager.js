@@ -134,19 +134,29 @@ export class UIManager {
     onStart,
     onRestart,
     onToggleMute,
+    onTogglePause,
+    onResume,
+    onVolumeChange,
+    onDismissRotateWarning,
     portraitRenderer,
     bouquetIconGetter,
     persistence,
+    initialVolume = 0.85,
   } = {}) {
     this.container = container || document.getElementById('app') || document.body;
     this.onStart = onStart;
     this.onRestart = onRestart;
     this.onToggleMute = onToggleMute;
+    this.onTogglePause = onTogglePause;
+    this.onResume = onResume;
+    this.onVolumeChange = onVolumeChange;
+    this.onDismissRotateWarning = onDismissRotateWarning;
     this.portraitRenderer = portraitRenderer || null;
     this.bouquetIconGetter = bouquetIconGetter || null;
     this.persistence = persistence || null;
 
     this._isMuted = false;
+    this._volume = clamp(Number.isFinite(Number(initialVolume)) ? Number(initialVolume) : 0.85, 0, 1);
     this._unlockedCount = 0;
     this._bouquetUrlCache = new Map();
 
@@ -168,6 +178,7 @@ export class UIManager {
     this._buildHUD();
     this.speechBubbles = new SpeechBubbles(this.rootEl);
     this._buildStartScreen();
+    this._buildPauseModal();
     this.endingsAlbum = new EndingsAlbum({
       rootEl: this.rootEl,
       onRestart: () => {
@@ -180,14 +191,18 @@ export class UIManager {
       bouquetIconGetter: this.bouquetIconGetter,
       persistence: this.persistence,
     });
+    this._buildRotateOverlay();
 
     this._onKeyDown = (e) => {
       if (e.code === 'Escape' && !this.endingsAlbum.albumOverlay.classList.contains('ns-hidden')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         this.closeAlbumModal();
       }
     };
     window.addEventListener('keydown', this._onKeyDown);
 
+    this.setVolumeState(this._volume);
     this.refreshUnlockedCount();
     this._renderPortrait({ dirtLevel: 0, expression: 'normal', cheekWiped: false }, true);
     this.showStartScreen();
@@ -330,9 +345,28 @@ export class UIManager {
     journeyCard.appendChild(trackWrap);
     journeyCard.appendChild(zonesRow);
 
-    // 3. Top-Right Controls: Mute + Endings Album
+    // 3. Top-Right Controls: Pause + Mute + Endings Album
     const rightControls = document.createElement('div');
     rightControls.className = 'ns-hud-right';
+
+    this.pauseBtn = document.createElement('button');
+    this.pauseBtn.type = 'button';
+    this.pauseBtn.className = 'ns-icon-btn';
+    this.pauseBtn.dataset.testid = 'pause-btn';
+    this.pauseBtn.title = 'Пауза [P / Esc]';
+    this.pauseBtn.textContent = '⏸';
+    this.pauseBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.pauseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.pauseBtn.blur();
+      if (typeof this.onTogglePause === 'function') {
+        this.onTogglePause();
+      } else if (this.isPauseModalOpen()) {
+        this.hidePauseModal();
+      } else {
+        this.showPauseModal({ reason: 'manual' });
+      }
+    });
 
     this.muteBtn = document.createElement('button');
     this.muteBtn.type = 'button';
@@ -344,12 +378,7 @@ export class UIManager {
     this.muteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.muteBtn.blur();
-      const nextGuess = !this._isMuted;
-      let res;
-      if (typeof this.onToggleMute === 'function') {
-        res = this.onToggleMute(nextGuess);
-      }
-      this.setMutedState(typeof res === 'boolean' ? res : nextGuess);
+      this._handleMuteToggleClick();
     });
 
     this.hudAlbumBtn = document.createElement('button');
@@ -365,6 +394,7 @@ export class UIManager {
       this.openAlbumModal();
     });
 
+    rightControls.appendChild(this.pauseBtn);
     rightControls.appendChild(this.muteBtn);
     rightControls.appendChild(this.hudAlbumBtn);
 
@@ -403,7 +433,7 @@ export class UIManager {
       {
         icon: '💨',
         tag: '[Пробел / ↑ / Клик]',
-        title: 'Двойной прыжок чакры [Пробел / ↑ / Клик]',
+        title: 'Двойной прыжок чакры',
         desc: 'Доставай редкую сакуру и синие ирисы Учиха на верхних ветках!',
       },
       {
@@ -493,15 +523,229 @@ export class UIManager {
     this.rootEl.appendChild(this.startOverlay);
   }
 
+  _buildPauseModal() {
+    this.pauseOverlay = document.createElement('section');
+    this.pauseOverlay.className = 'ns-modal-backdrop ns-pause-overlay ns-hidden';
+    this.pauseOverlay.dataset.testid = 'pause-modal';
+    this.pauseOverlay.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.pauseOverlay.addEventListener('click', (e) => e.stopPropagation());
+
+    const card = document.createElement('div');
+    card.className = 'ns-scroll-modal ns-pause-modal-card';
+
+    const crest = document.createElement('div');
+    crest.className = 'ns-start-crest';
+    crest.textContent = '🍃 Свиток Конохи • Пауза 🍃';
+
+    const heading = document.createElement('h2');
+    heading.className = 'ns-pause-heading';
+    heading.textContent = '⏸ Передышка шиноби';
+
+    this.pauseReasonNoteEl = document.createElement('p');
+    this.pauseReasonNoteEl.className = 'ns-pause-reason-note';
+    this.pauseReasonNoteEl.dataset.testid = 'pause-reason-note';
+    this.pauseReasonNoteEl.dataset.reason = 'manual';
+    this.pauseReasonNoteEl.textContent = 'Лесная тропа ждёт — переведите дух перед прыжком к озеру.';
+
+    // Audio row: Mute button + Volume slider (0..100)
+    const audioBox = document.createElement('div');
+    audioBox.className = 'ns-pause-audio-box';
+
+    const audioTop = document.createElement('div');
+    audioTop.className = 'ns-pause-audio-top';
+
+    const audioLabel = document.createElement('span');
+    audioLabel.className = 'ns-pause-audio-label';
+    audioLabel.textContent = '🎵 Музыка и голоса Конохи';
+
+    this.pauseMuteBtn = document.createElement('button');
+    this.pauseMuteBtn.type = 'button';
+    this.pauseMuteBtn.className = 'ns-pause-mute-btn';
+    this.pauseMuteBtn.dataset.testid = 'pause-mute-btn';
+    this.pauseMuteBtn.textContent = '🔊 Звук вкл.';
+    this.pauseMuteBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.pauseMuteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.pauseMuteBtn.blur();
+      this._handleMuteToggleClick();
+    });
+
+    audioTop.appendChild(audioLabel);
+    audioTop.appendChild(this.pauseMuteBtn);
+
+    const sliderRow = document.createElement('div');
+    sliderRow.className = 'ns-pause-slider-row';
+
+    this.volumeSlider = document.createElement('input');
+    this.volumeSlider.type = 'range';
+    this.volumeSlider.min = '0';
+    this.volumeSlider.max = '100';
+    this.volumeSlider.step = '1';
+    this.volumeSlider.value = String(Math.round(this._volume * 100));
+    this.volumeSlider.className = 'ns-volume-slider';
+    this.volumeSlider.dataset.testid = 'volume-slider';
+    this.volumeSlider.setAttribute('aria-label', 'Громкость');
+
+    this.volumeValueEl = document.createElement('span');
+    this.volumeValueEl.className = 'ns-volume-value';
+    this.volumeValueEl.dataset.testid = 'volume-value';
+    this.volumeValueEl.textContent = `${Math.round(this._volume * 100)}%`;
+
+    const onSliderInput = (e) => {
+      e.stopPropagation();
+      const pct = clamp(Number(this.volumeSlider.value) || 0, 0, 100);
+      const vol0to1 = pct / 100;
+      this._volume = vol0to1;
+      this.volumeValueEl.textContent = `${Math.round(pct)}%`;
+      if (typeof this.onVolumeChange === 'function') {
+        this.onVolumeChange(vol0to1);
+      }
+    };
+
+    this.volumeSlider.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.volumeSlider.addEventListener('input', onSliderInput);
+    this.volumeSlider.addEventListener('change', onSliderInput);
+
+    sliderRow.appendChild(this.volumeSlider);
+    sliderRow.appendChild(this.volumeValueEl);
+
+    audioBox.appendChild(audioTop);
+    audioBox.appendChild(sliderRow);
+
+    // Actions stack: Resume + Restart + Album
+    const actionsStack = document.createElement('div');
+    actionsStack.className = 'ns-pause-actions-stack';
+
+    this.resumeBtn = document.createElement('button');
+    this.resumeBtn.type = 'button';
+    this.resumeBtn.className = 'ns-btn-primary';
+    this.resumeBtn.dataset.testid = 'resume-btn';
+    this.resumeBtn.textContent = 'Продолжить забег';
+    this.resumeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.resumeBtn.blur();
+      if (typeof this.onResume === 'function') {
+        this.onResume();
+        this.hidePauseModal();
+      } else if (typeof this.onTogglePause === 'function') {
+        this.onTogglePause(false);
+        this.hidePauseModal();
+      } else {
+        this.hidePauseModal();
+      }
+    });
+
+    const secondaryRow = document.createElement('div');
+    secondaryRow.className = 'ns-actions-row';
+
+    this.pauseRestartBtn = document.createElement('button');
+    this.pauseRestartBtn.type = 'button';
+    this.pauseRestartBtn.className = 'ns-btn-secondary';
+    this.pauseRestartBtn.dataset.testid = 'pause-restart-btn';
+    this.pauseRestartBtn.textContent = 'Начать заново';
+    this.pauseRestartBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.pauseRestartBtn.blur();
+      this.hidePauseModal();
+      this.speechBubbles.clearAll();
+      if (typeof this.onRestart === 'function') {
+        this.onRestart();
+      }
+    });
+
+    this.pauseAlbumBtn = document.createElement('button');
+    this.pauseAlbumBtn.type = 'button';
+    this.pauseAlbumBtn.className = 'ns-btn-secondary';
+    this.pauseAlbumBtn.dataset.testid = 'pause-album-btn';
+    this.pauseAlbumBtn.textContent = 'Альбом встреч (0 / 5)';
+    this.pauseAlbumBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.pauseAlbumBtn.blur();
+      this.openAlbumModal();
+    });
+
+    secondaryRow.appendChild(this.pauseRestartBtn);
+    secondaryRow.appendChild(this.pauseAlbumBtn);
+
+    actionsStack.appendChild(this.resumeBtn);
+    actionsStack.appendChild(secondaryRow);
+
+    card.appendChild(crest);
+    card.appendChild(heading);
+    card.appendChild(this.pauseReasonNoteEl);
+    card.appendChild(audioBox);
+    card.appendChild(actionsStack);
+
+    this.pauseOverlay.appendChild(card);
+    this.rootEl.appendChild(this.pauseOverlay);
+  }
+
+  _buildRotateOverlay() {
+    this.rotateOverlay = document.createElement('section');
+    this.rotateOverlay.className = 'ns-modal-backdrop ns-rotate-overlay ns-hidden';
+    this.rotateOverlay.dataset.testid = 'rotate-overlay';
+    this.rotateOverlay.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.rotateOverlay.addEventListener('click', (e) => e.stopPropagation());
+
+    const card = document.createElement('div');
+    card.className = 'ns-scroll-modal ns-rotate-card';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'ns-rotate-phone-icon';
+    iconWrap.textContent = '📱';
+
+    const msg = document.createElement('p');
+    msg.className = 'ns-rotate-message';
+    msg.textContent = 'Поверните телефон горизонтально 🔄 — так видна вся лесная тропа впереди!';
+
+    const actions = document.createElement('div');
+    actions.className = 'ns-actions-row';
+
+    this.dismissRotateBtn = document.createElement('button');
+    this.dismissRotateBtn.type = 'button';
+    this.dismissRotateBtn.className = 'ns-btn-secondary ns-btn-dismiss-rotate';
+    this.dismissRotateBtn.dataset.testid = 'dismiss-rotate-btn';
+    this.dismissRotateBtn.textContent = 'Продолжить вертикально';
+    this.dismissRotateBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.dismissRotateBtn.blur();
+      this.setRotateOverlayVisible(false);
+      if (typeof this.onDismissRotateWarning === 'function') {
+        this.onDismissRotateWarning();
+      }
+    });
+
+    actions.appendChild(this.dismissRotateBtn);
+
+    card.appendChild(iconWrap);
+    card.appendChild(msg);
+    card.appendChild(actions);
+
+    this.rotateOverlay.appendChild(card);
+    this.rootEl.appendChild(this.rotateOverlay);
+  }
+
   /* ------------------------------------------------------------------------
      Internal Helpers
      ------------------------------------------------------------------------ */
+
+  _handleMuteToggleClick() {
+    const nextGuess = !this._isMuted;
+    let res;
+    if (typeof this.onToggleMute === 'function') {
+      res = this.onToggleMute(nextGuess);
+    }
+    this.setMutedState(typeof res === 'boolean' ? res : nextGuess);
+  }
 
   refreshUnlockedCount(unlockedInput, extraEndingId) {
     const set = normalizeUnlockedSet(unlockedInput, this.persistence, extraEndingId);
     this._unlockedCount = clamp(set.size, 0, 5);
     if (this.startAlbumBtn) {
       this.startAlbumBtn.textContent = `Альбом встреч (${this._unlockedCount} / 5)`;
+    }
+    if (this.pauseAlbumBtn) {
+      this.pauseAlbumBtn.textContent = `Альбом встреч (${this._unlockedCount} / 5)`;
     }
     if (this.hudAlbumBtn) {
       this.hudAlbumBtn.textContent = `📜 ${this._unlockedCount}/5`;
@@ -587,6 +831,7 @@ export class UIManager {
 
   showStartScreen() {
     this.refreshUnlockedCount();
+    this.hidePauseModal();
     this.startOverlay.classList.remove('ns-hidden');
     this.hudEl.classList.add('is-tucked');
   }
@@ -597,6 +842,49 @@ export class UIManager {
     if (document.activeElement && this.startOverlay.contains(document.activeElement)) {
       document.activeElement.blur();
     }
+  }
+
+  showPauseModal({ reason = 'manual' } = {}) {
+    this.refreshUnlockedCount();
+    const safeReason = reason === 'auto' || reason === 'portrait' ? reason : 'manual';
+    this.pauseReasonNoteEl.dataset.reason = safeReason;
+
+    if (safeReason === 'auto') {
+      this.pauseReasonNoteEl.textContent =
+        'Окно было неактивно — звук включён, нажмите Продолжить, когда будете готовы!';
+    } else if (safeReason === 'portrait') {
+      this.pauseReasonNoteEl.textContent =
+        'Устройство было перевёрнуто — поверните экран горизонтально или нажмите Продолжить, когда будете готовы!';
+    } else {
+      this.pauseReasonNoteEl.textContent =
+        'Лесная тропа ждёт — переведите дух перед прыжком к озеру.';
+    }
+
+    this.pauseOverlay.classList.remove('ns-hidden');
+  }
+
+  hidePauseModal() {
+    if (!this.pauseOverlay) return;
+    this.pauseOverlay.classList.add('ns-hidden');
+    if (document.activeElement && this.pauseOverlay.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+
+  isPauseModalOpen() {
+    return Boolean(this.pauseOverlay && !this.pauseOverlay.classList.contains('ns-hidden'));
+  }
+
+  setRotateOverlayVisible(visible) {
+    if (!this.rotateOverlay) return;
+    this.rotateOverlay.classList.toggle('ns-hidden', !visible);
+    if (!visible && document.activeElement && this.rotateOverlay.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+
+  isRotateOverlayVisible() {
+    return Boolean(this.rotateOverlay && !this.rotateOverlay.classList.contains('ns-hidden'));
   }
 
   updateHUD(stateSnapshot = {}, extra = {}) {
@@ -705,6 +993,7 @@ export class UIManager {
   }
 
   showEndingScreen({ endingResult, stateSnapshot, unlockedEndings, allEndingsMeta } = {}) {
+    this.hidePauseModal();
     const endingId = typeof endingResult === 'string'
       ? endingResult
       : (endingResult?.id || endingResult?.endingId || stateSnapshot?.endingId);
@@ -730,11 +1019,41 @@ export class UIManager {
     this.endingsAlbum.closeAlbumModal();
   }
 
+  isAlbumModalOpen() {
+    return Boolean(
+      this.endingsAlbum &&
+      this.endingsAlbum.albumOverlay &&
+      !this.endingsAlbum.albumOverlay.classList.contains('ns-hidden')
+    );
+  }
+
   setMutedState(isMuted) {
     this._isMuted = Boolean(isMuted);
-    this.muteBtn.textContent = this._isMuted ? '🔇' : '🔊';
-    this.muteBtn.classList.toggle('is-muted', this._isMuted);
-    this.muteBtn.setAttribute('aria-pressed', String(this._isMuted));
+    if (this.muteBtn) {
+      this.muteBtn.textContent = this._isMuted ? '🔇' : '🔊';
+      this.muteBtn.classList.toggle('is-muted', this._isMuted);
+      this.muteBtn.setAttribute('aria-pressed', String(this._isMuted));
+    }
+    if (this.pauseMuteBtn) {
+      this.pauseMuteBtn.textContent = this._isMuted ? '🔇 Без звука' : '🔊 Звук вкл.';
+      this.pauseMuteBtn.classList.toggle('is-muted', this._isMuted);
+      this.pauseMuteBtn.setAttribute('aria-pressed', String(this._isMuted));
+    }
+  }
+
+  setVolumeState(volume0to1) {
+    let raw = Number(volume0to1);
+    if (!Number.isFinite(raw)) raw = 0.85;
+    if (raw > 1.001) raw /= 100;
+    const safeVol = clamp(raw, 0, 1);
+    this._volume = safeVol;
+    const pct = Math.round(safeVol * 100);
+    if (this.volumeSlider) {
+      this.volumeSlider.value = String(pct);
+    }
+    if (this.volumeValueEl) {
+      this.volumeValueEl.textContent = `${pct}%`;
+    }
   }
 
   clearSpeechBubbles() {

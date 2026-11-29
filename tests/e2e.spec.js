@@ -115,6 +115,11 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
       });
     }).toBe(true);
 
+    // Let Naruto run ~1.4s into Biome 1 (seed 2026) and capture clean shoreline framing without bottom brown wall
+    await page.evaluate(() => window.__GAME__.restart(2026));
+    await page.waitForTimeout(1400);
+    await page.screenshot({ path: shotPath('07_biome1_framed_no_brown_wall.png'), fullPage: false });
+
     // Toggle mute button twice to exercise AudioSystem mute controls cleanly
     const muteBtn = page.getByTestId('mute-btn');
     if (await muteBtn.isVisible()) {
@@ -132,6 +137,7 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
     const startBtn = page.getByTestId('start-btn');
     await expect(startBtn).toBeVisible();
     await startBtn.click();
+    await page.evaluate(() => window.__GAME__.restart(2026));
 
     // Wait for Naruto to start running on flat initial ground
     await expect.poll(async () => {
@@ -344,11 +350,11 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
 
     // Fallback screenshot capture for Biome 2 if bouquetStage was < 2 when passing 1900m
     if (!capturedBiome2Shot) {
-      await page.evaluate(() => window.__GAME__.restart());
+      await page.evaluate(() => window.__GAME__.restart(2026));
       await page.waitForTimeout(100);
       // Fast-advance run into Biome 2 or wait until glade if needed
       const b2Start = Date.now();
-      while (Date.now() - b2Start < 22_000) {
+      while (Date.now() - b2Start < 34_000) {
         const st = await page.evaluate(() => window.__GAME__.getState());
         if (st.biomeId === 'glade' && st.distance > 1850) {
           await page.screenshot({ path: shotPath('02_biome2_glade_run.png'), fullPage: false });
@@ -359,13 +365,13 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
         const shouldJump = await page.evaluate(() => {
           const s = window.__GAME__.getState();
           const getX = (e) => e?.x ?? e?.worldX ?? e?.distance ?? 0;
-          const obs = (s.obstacles || []).some((o) => !o.hit && getX(o) - s.distance > 8 && getX(o) - s.distance < 26);
-          const fl = (s.flowers || []).some((f) => !f.collected && getX(f) - s.distance > 10 && getX(f) - s.distance < 34 && (f.y ?? 0) > 0.5);
+          const obs = (s.obstacles || []).some((o) => !o.hit && getX(o) - s.distance > 8 && getX(o) - s.distance < 22);
+          const fl = (s.flowers || []).some((f) => !f.collected && getX(f) - s.distance > 8 && getX(f) - s.distance < 26 && (f.y ?? 0) > 12);
           return s.isGrounded && (obs || fl);
         });
         if (shouldJump) {
           await page.keyboard.press('Space');
-          await page.waitForTimeout(170);
+          await page.waitForTimeout(200);
           await page.keyboard.press('Space');
         }
         await page.waitForTimeout(45);
@@ -374,7 +380,7 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
 
     // If stage 5 wasn't reached yet because of intentional mud/rock hits, run a dedicated flower-collection sprint
     if (maxBouquetStageSeen < 5 || !rockDroppedFlowerVerified) {
-      await page.evaluate(() => window.__GAME__.restart());
+      await page.evaluate(() => window.__GAME__.restart(2026));
       const sprintStart = Date.now();
       let lastSprintJump = 0;
       let sprintDoubleAt = 0;
@@ -461,6 +467,7 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
   });
 
   test('3. All 5 endings play full cutscenes by the reflective lake and unlock 5/5 cards in Endings Memory Album', async ({ page }) => {
+    test.setTimeout(120_000);
     const errors = attachZeroErrorMonitors(page);
 
     await page.goto('/');
@@ -538,15 +545,18 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
       const cutsceneState = await page.evaluate(() => window.__GAME__.getState());
       expect(cutsceneState.biomeId).toBe('lake');
 
-      // Capture Lake Cutscene screenshots mid-animation (hearts / speech bubble / water reflection)
+      // Capture Lake Cutscene screenshots mid-animation (hearts / speech bubble / water reflection / bouquet in Sasuke's hand)
       if (scenario.cutsceneShot) {
         await page.waitForTimeout(scenario.cutsceneCaptureDelayMs);
         await page.screenshot({ path: shotPath(scenario.cutsceneShot), fullPage: false });
+        if (scenario.expectedId === 'kiss_clean') {
+          await page.screenshot({ path: shotPath('09_sasuke_bouquet_in_hand.png'), fullPage: false });
+        }
       }
 
-      // Wait for full cutscene animation to complete and Endings Memory Album modal to open
+      // Wait for full cutscene animation + 1.8s post-cutscene breath to complete and Endings Memory Album modal to open
       const endingModal = page.getByTestId('ending-modal');
-      await expect(endingModal).toBeVisible({ timeout: 18_000 });
+      await expect(endingModal).toBeVisible({ timeout: 24_000 });
       await expect(endingModal).toContainText(scenario.expectedTitleRegex);
     }
 
@@ -571,6 +581,163 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
     // Capture full 5/5 Endings Memory Album screenshot
     await page.waitForTimeout(250);
     await page.screenshot({ path: shotPath('05_endings_album_5_of_5.png'), fullPage: false });
+
+    errors.assertClean();
+  });
+
+  test('4. Sprint P0: clean Start Screen text, Pause & Volume modal, blur/focus auto-pause, random restart seed, and Mobile Landscape/Portrait UX', async ({ page }) => {
+    const errors = attachZeroErrorMonitors(page);
+
+    await page.goto('/');
+
+    // 1. Verify PWA webmanifest & non-duplicate Start Screen guide card title
+    const startScreen = page.getByTestId('start-screen');
+    await expect(startScreen).toBeVisible();
+
+    const firstGuideTitle = await page.locator('.ns-guide-title').first().innerText();
+    expect(firstGuideTitle.trim()).toBe('Двойной прыжок чакры');
+    const firstGuideTag = await page.locator('.ns-guide-tag').first().innerText();
+    expect(firstGuideTag.trim()).toBe('[Пробел / ↑ / Клик]');
+
+    const manifestData = await page.evaluate(async () => {
+      const link = document.querySelector('link[rel="manifest"]');
+      if (!link) return null;
+      const res = await fetch(link.getAttribute('href'));
+      if (!res.ok) return null;
+      return await res.json();
+    });
+    expect(manifestData).not.toBeNull();
+    expect(manifestData.orientation).toBe('landscape');
+
+    // Start run
+    await page.getByTestId('start-btn').click();
+    await expect.poll(async () => {
+      return await page.evaluate(() => window.__GAME__.getState().phase);
+    }).toBe('running');
+
+    // 2. Verify fresh random seed on unseeded restart() and determinism on seeded restart(1337)
+    const seedCheck = await page.evaluate(() => {
+      const s1 = window.__GAME__.restart();
+      const obs1 = s1.obstacles.slice(0, 5).map((o) => `${o.type}:${o.x}`).join('|');
+      const s2 = window.__GAME__.restart();
+      const obs2 = s2.obstacles.slice(0, 5).map((o) => `${o.type}:${o.x}`).join('|');
+
+      const detA = window.__GAME__.restart(1337);
+      const detObsA = detA.obstacles.map((o) => `${o.type}:${o.x}`).join('|');
+      const detB = window.__GAME__.restart(1337);
+      const detObsB = detB.obstacles.map((o) => `${o.type}:${o.x}`).join('|');
+
+      return {
+        seed1: s1.seed,
+        seed2: s2.seed,
+        obs1,
+        obs2,
+        detSeedA: detA.seed,
+        detSeedB: detB.seed,
+        detMatch: detObsA === detObsB,
+      };
+    });
+    expect(seedCheck.seed1).not.toBe(seedCheck.seed2);
+    expect(seedCheck.obs1).not.toBe(seedCheck.obs2);
+    expect(seedCheck.detSeedA).toBe(1337);
+    expect(seedCheck.detSeedB).toBe(1337);
+    expect(seedCheck.detMatch).toBe(true);
+
+    // Let Naruto advance slightly into scenic Biome 1 before opening Pause Modal
+    await page.evaluate(() => window.__GAME__.restart(2026));
+    await page.waitForTimeout(1100);
+
+    // 3. Manual Pause via HUD button + Volume Slider + Screenshot 08
+    const pauseBtn = page.getByTestId('pause-btn');
+    await expect(pauseBtn).toBeVisible();
+    await pauseBtn.click();
+
+    const pauseModal = page.getByTestId('pause-modal');
+    await expect(pauseModal).toBeVisible();
+    await expect(pauseModal).toContainText('Передышка шиноби');
+    expect(await page.evaluate(() => window.__GAME__.isPaused())).toBe(true);
+
+    const distAtPause = await page.evaluate(() => window.__GAME__.getState().distance);
+    await page.waitForTimeout(300);
+    const distStillPaused = await page.evaluate(() => window.__GAME__.getState().distance);
+    expect(distStillPaused).toBe(distAtPause);
+
+    // Adjust Volume Slider (0..100) and verify state sync
+    const volumeSlider = page.getByTestId('volume-slider');
+    await expect(volumeSlider).toBeVisible();
+    await volumeSlider.fill('45');
+    await volumeSlider.dispatchEvent('input');
+    const updatedVol = await page.evaluate(() => window.__GAME__.getState().volume);
+    expect(updatedVol).toBeCloseTo(0.45, 2);
+    await expect(page.getByTestId('volume-value')).toHaveText('45%');
+
+    // Capture Konoha Pause Modal screenshot (1280x720)
+    await page.screenshot({ path: shotPath('08_pause_modal_konoha.png'), fullPage: false });
+
+    // Resume via primary button
+    await page.getByTestId('resume-btn').click();
+    await expect(pauseModal).toBeHidden();
+    expect(await page.evaluate(() => window.__GAME__.isPaused())).toBe(false);
+
+    // Verify KeyP also toggles pause & resume cleanly
+    await page.keyboard.press('KeyP');
+    await expect(pauseModal).toBeVisible();
+    await page.keyboard.press('KeyP');
+    await expect(pauseModal).toBeHidden();
+
+    // 4. Technical Auto-Pause on window blur -> stays paused with modal open on window focus until manual resume!
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+
+    await expect(pauseModal).toBeVisible();
+    await expect(page.getByTestId('pause-reason-note')).toContainText(/Окно было неактивно/i);
+    const autoPauseState = await page.evaluate(() => window.__GAME__.getState());
+    expect(autoPauseState.paused).toBe(true);
+    expect(autoPauseState.pauseReason).toBe('auto');
+
+    // Dispatch focus back to window — game MUST remain paused on the Pause Modal!
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await page.waitForTimeout(300);
+    await expect(pauseModal).toBeVisible();
+    expect(await page.evaluate(() => window.__GAME__.isPaused())).toBe(true);
+    const distAfterFocus = await page.evaluate(() => window.__GAME__.getState().distance);
+    expect(distAfterFocus).toBe(autoPauseState.distance);
+
+    // Resume explicitly via Space
+    await page.keyboard.press('Space');
+    await expect(pauseModal).toBeHidden();
+    expect(await page.evaluate(() => window.__GAME__.isPaused())).toBe(false);
+
+    // 5. Mobile Landscape (844x390): compact single-row HUD + unobstructed forest path (Screenshot 10)
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(() => window.__GAME__.restart(2026));
+    await page.waitForTimeout(1600);
+
+    await expect(page.getByTestId('rotate-overlay')).toBeHidden();
+    const hudHeight = await page.evaluate(() => {
+      const hud = document.querySelector('[data-testid="hud"]');
+      return hud ? hud.getBoundingClientRect().height : 999;
+    });
+    expect(hudHeight).toBeLessThanOrEqual(82);
+
+    await page.screenshot({ path: shotPath('10_mobile_landscape_844x390.png'), fullPage: false });
+
+    // 6. Mobile Portrait (390x844): shows Rotate Overlay + auto-pauses; dismiss button allows continuing vertically
+    await page.setViewportSize({ width: 390, height: 844 });
+    const rotateOverlay = page.getByTestId('rotate-overlay');
+    await expect(rotateOverlay).toBeVisible();
+    await expect(rotateOverlay).toContainText(/Поверните телефон горизонтально/i);
+    expect(await page.evaluate(() => window.__GAME__.isPaused())).toBe(true);
+
+    await page.getByTestId('dismiss-rotate-btn').click();
+    await expect(rotateOverlay).toBeHidden();
+    await expect(pauseModal).toBeVisible();
+    await page.getByTestId('resume-btn').click();
+    await expect(pauseModal).toBeHidden();
+    expect(await page.evaluate(() => window.__GAME__.isPaused())).toBe(false);
 
     errors.assertClean();
   });

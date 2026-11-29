@@ -52,6 +52,8 @@ export class AudioSystem {
     this.customBgmSource = null;
 
     this.muted = false;
+    this.systemSuspended = false;
+    this.pausedDuck = false;
     this.volume = 0.85;
     this.currentBiome = 'thicket';
     this.musicMode = 'stopped'; // 'stopped' | 'run' | 'ending'
@@ -105,7 +107,7 @@ export class AudioSystem {
       this.compressor.release.value = 0.18;
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+      this.masterGain.gain.value = this._computeTargetMasterGain();
 
       // Dedicated sub-buses for music (with automatic voice ducking), SFX, and Voice
       this.musicDuckGain = this.ctx.createGain();
@@ -140,11 +142,8 @@ export class AudioSystem {
     this._unlockBound = true;
 
     const unlock = () => {
-      this._tryResumeNonBlocking();
-      if (this.ctx && this.ctx.state === 'running') {
-        window.removeEventListener('pointerdown', unlock);
-        window.removeEventListener('keydown', unlock);
-        window.removeEventListener('touchstart', unlock);
+      if (!this.muted && !this.systemSuspended) {
+        this._tryResumeNonBlocking();
       }
     };
 
@@ -154,6 +153,7 @@ export class AudioSystem {
   }
 
   _tryResumeNonBlocking() {
+    if (this.systemSuspended) return;
     if (!this.ctx || this.ctx.state !== 'suspended') return;
     try {
       const p = this.ctx.resume();
@@ -389,7 +389,7 @@ export class AudioSystem {
    * @param {object} [opts={}]
    */
   playSfx(name, opts = {}) {
-    if (this.muted || !name) return;
+    if (this.muted || this.systemSuspended || !name) return;
     if (!this._ensureAudioGraph()) return;
     this._tryResumeNonBlocking();
     this.voiceAndSfx.playSfx(name, opts);
@@ -405,7 +405,7 @@ export class AudioSystem {
    * @param {string} [lineType]
    */
   playVoice(character, lineType) {
-    if (this.muted || !character) return;
+    if (this.muted || this.systemSuspended || !character) return;
     if (!this._ensureAudioGraph()) return;
     this._tryResumeNonBlocking();
 
@@ -488,10 +488,61 @@ export class AudioSystem {
     return this.volume;
   }
 
+  /**
+   * @returns {number} Master volume in [0, 1]
+   */
+  getVolume() {
+    return this.volume;
+  }
+
+  /**
+   * Suspends/resumes audio output for technical auto-pause (window blur, hidden tab,
+   * mobile portrait warning) completely separate from user `this.muted`.
+   * @param {boolean} suspended
+   * @returns {boolean}
+   */
+  setSystemSuspended(suspended) {
+    this.systemSuspended = Boolean(suspended);
+    this._applyMasterVolume();
+
+    if (this.systemSuspended) {
+      if (this.ctx?.state === 'running' && typeof this.ctx.suspend === 'function') {
+        try {
+          const p = this.ctx.suspend();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {});
+          }
+        } catch {
+          // Safe no-op in restricted headless contexts
+        }
+      }
+    } else if (!this.muted) {
+      this._tryResumeNonBlocking();
+    }
+
+    return this.systemSuspended;
+  }
+
+  /**
+   * Gently ducks master gain (0.45x) during manual pause and restores 1.0x on resume.
+   * @param {boolean} isPaused
+   * @returns {boolean}
+   */
+  setPausedDuck(isPaused) {
+    this.pausedDuck = Boolean(isPaused);
+    this._applyMasterVolume();
+    return this.pausedDuck;
+  }
+
+  _computeTargetMasterGain() {
+    if (this.muted || this.systemSuspended) return 0;
+    return this.volume * (this.pausedDuck ? 0.45 : 1.0);
+  }
+
   _applyMasterVolume() {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const target = this.muted ? 0 : this.volume;
+    const target = this._computeTargetMasterGain();
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setTargetAtTime(target, now, 0.02);
   }

@@ -82,6 +82,49 @@ describe('Gameplay Module — Naruto & Sasuke: Path to the Heart', () => {
       const highFlowers = t1.flowers.filter((f) => f.highBranch);
       expect(highFlowers.length).toBeGreaterThanOrEqual(6);
       expect(highFlowers.every((f) => f.value === 2)).toBe(true);
+
+      // All flowers sit above standing Naruto height (13.0) so grounded run never auto-collects
+      expect(t1.flowers.every((f) => f.y >= 16)).toBe(true);
+    });
+
+    it('reset() without args picks a fresh seed & changes obstacle layout, while reset(1337) stays 100% deterministic', () => {
+      const gm = new GameplayManager();
+      const firstSeed = gm.getState().seed;
+      expect(typeof firstSeed).toBe('number');
+      expect(firstSeed).toBeGreaterThan(0);
+
+      // Collect layouts across several unseeded resets to verify genuine track variety
+      const seenSeeds = new Set([firstSeed]);
+      const seenObstacleSignatures = new Set([
+        gm.getState().obstacles.map((o) => `${o.type}@${o.x}`).join('|'),
+      ]);
+
+      for (let i = 0; i < 5; i++) {
+        const snap = gm.reset();
+        seenSeeds.add(snap.seed);
+        seenObstacleSignatures.add(
+          snap.obstacles.map((o) => `${o.type}@${o.x}`).join('|'),
+        );
+      }
+      expect(seenSeeds.size).toBe(6);
+      expect(seenObstacleSignatures.size).toBeGreaterThan(1);
+
+      // Explicit reset(1337) restores exact deterministic layout every time
+      const detA = gm.reset(1337);
+      const detB = gm.reset(1337);
+      expect(detA.seed).toBe(1337);
+      expect(detB.seed).toBe(1337);
+      expect(detA.obstacles).toEqual(detB.obstacles);
+      expect(detA.flowers).toEqual(detB.flowers);
+
+      // Verify all track invariants hold across 20 diverse seeds
+      for (let s = 1; s <= 20; s++) {
+        const track = generateTrack({ seed: s * 7919 });
+        expect(track.flowers.length).toBeGreaterThanOrEqual(20);
+        expect(track.flowers.length).toBeLessThanOrEqual(24);
+        expect(track.flowers.every((f) => f.y >= 16 && f.x < CLEAR_RUNWAY_START)).toBe(true);
+        expect(track.obstacles.every((o) => o.x + o.width < CLEAR_RUNWAY_START)).toBe(true);
+      }
     });
   });
 
@@ -313,7 +356,7 @@ describe('Gameplay Module — Naruto & Sasuke: Path to the Heart', () => {
   });
 
   describe('Full Run Guarantees & Secret Mud Knight Track Feasibility', () => {
-    it('always reaches Sasuke at RUN_DISTANCE = 4800 even with zero player input (No Game Over!)', () => {
+    it('always reaches Sasuke at RUN_DISTANCE = 4800 with flowerScore === 0 on a zero-input grounded run (No Game Over!)', () => {
       const gm = new GameplayManager({ seed: 2026 });
       gm.start();
 
@@ -328,7 +371,20 @@ describe('Gameplay Module — Naruto & Sasuke: Path to the Heart', () => {
       expect(finalState.distance).toBe(RUN_DISTANCE);
       expect(finalState.progress).toBe(1);
       expect(finalState.biomeId).toBe('lake');
+      expect(finalState.flowerScore).toBe(0);
+      expect(finalState.bouquetStage).toBe(0);
       expect(finalState.endingId).toBeTruthy();
+
+      // Also verify single jump easily collects a raised low-arc meadow flower (y = 17..20.5)
+      const gmJump = new GameplayManager({ seed: 2026 });
+      gmJump.start();
+      const firstLowFlower = gmJump.getState().flowers.find((f) => !f.highBranch);
+      expect(firstLowFlower).toBeDefined();
+      gmJump.distance = firstLowFlower.x - 16;
+      gmJump.jump();
+      gmJump.update(0.5);
+      expect(firstLowFlower.collected).toBe(true);
+      expect(gmJump.getState().flowerScore).toBeGreaterThanOrEqual(1);
     });
 
     it('allows collecting >=3 mud puddles AND >=12 flowerScore on the real generated track for secret mud_knight ending', () => {
