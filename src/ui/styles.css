@@ -1,0 +1,1207 @@
+/* ==========================================================================
+   Konoha Ninja Scroll UI — HD-2D Naruto & Sasuke: Path to the Heart
+   Warm parchment scrolls, dark-indigo Uchiha glass, vermilion & gold trim.
+   ========================================================================== */
+
+:root {
+  --ns-indigo-deep: rgba(13, 18, 38, 0.88);
+  --ns-indigo-card: rgba(20, 28, 56, 0.84);
+  --ns-indigo-soft: rgba(30, 41, 78, 0.78);
+  --ns-parchment-top: #fcf5e3;
+  --ns-parchment-mid: #f4e6c6;
+  --ns-parchment-bot: #ead4a8;
+  --ns-ink-dark: #251912;
+  --ns-ink-muted: #5c4636;
+  --ns-ivory: #fef9ee;
+  --ns-ivory-dim: #cbd5e8;
+  --ns-vermilion: #d9482b;
+  --ns-vermilion-dark: #992815;
+  --ns-orange-naruto: #f97316;
+  --ns-gold: #eab308;
+  --ns-gold-bright: #fde047;
+  --ns-gold-border: rgba(238, 190, 92, 0.68);
+  --ns-sakura: #f472b6;
+  --ns-sakura-soft: #fbcfe8;
+  --ns-uchiha-blue: #38bdf8;
+  --ns-leaf-green: #22c55e;
+  --ns-mud-light: #a16207;
+  --ns-mud-dark: #5c3415;
+  --ns-font-sans: 'Segoe UI', 'Trebuchet MS', system-ui, -apple-system, sans-serif;
+  --ns-shadow-heavy: 0 16px 42px rgba(5, 8, 20, 0.62);
+  --ns-shadow-card: 0 8px 24px rgba(6, 10, 24, 0.45);
+}
+
+/* Root overlay: never blocks Three.js canvas clicks during gameplay */
+.ns-ui-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 20;
+  font-family: var(--ns-font-sans);
+  color: var(--ns-ivory);
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.ns-ui-root *,
+.ns-ui-root *::before,
+.ns-ui-root *::after {
+  box-sizing: border-box;
+}
+
+.ns-hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   LIVE IN-GAME HUD (Top Bar)
+   ========================================================================== */
+
+.ns-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(300px, 470px) minmax(150px, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 12px 18px;
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+  z-index: 25;
+}
+
+.ns-hud.is-tucked {
+  opacity: 0;
+  transform: translateY(-12px);
+}
+
+/* Top-Left Card: Naruto Live Portrait + Dirtiness + Bouquet */
+.ns-hud-left {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 13px 7px 8px;
+  background: linear-gradient(145deg, rgba(17, 24, 48, 0.88), rgba(28, 36, 66, 0.82));
+  border: 1.5px solid var(--ns-gold-border);
+  border-radius: 14px;
+  box-shadow: var(--ns-shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  max-width: 100%;
+}
+
+.ns-portrait-wrap {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  padding: 2px;
+  background: linear-gradient(135deg, #fbbf24, #d9482b);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: background 0.25s ease, transform 0.2s ease;
+}
+
+.ns-portrait-wrap[data-dirt="1"] {
+  background: linear-gradient(135deg, #eab308, #92400e);
+}
+
+.ns-portrait-wrap[data-dirt="2"] {
+  background: linear-gradient(135deg, #b45309, #5c3415);
+}
+
+.ns-portrait-wrap[data-dirt="3"] {
+  background: linear-gradient(135deg, #78350f, #3b1f0b);
+  box-shadow: 0 0 0 2px rgba(146, 64, 14, 0.65), 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.ns-ui-root canvas.naruto-portrait {
+  display: block;
+  width: 72px !important;
+  height: 72px !important;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 38%, #2b3c6b 0%, #151e3a 100%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ns-portrait-leaf {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+  border: 1.5px solid #fbbf24;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+/* Mud splat shake animation on portrait */
+.ns-portrait-wrap.is-mud-splat {
+  animation: nsMudShake 0.52s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.ns-portrait-wrap.is-mud-splat::after {
+  content: '💦';
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  font-size: 18px;
+  animation: nsSplatBurst 0.55s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes nsMudShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-5px, 3px) rotate(-6deg) scale(1.05); }
+  32% { transform: translate(5px, -3px) rotate(5deg) scale(0.96); }
+  50% { transform: translate(-4px, 2px) rotate(-4deg); }
+  70% { transform: translate(3px, -1px) rotate(2deg); }
+}
+
+@keyframes nsSplatBurst {
+  0% { opacity: 1; transform: scale(0.5) translate(0, 4px); }
+  60% { opacity: 1; transform: scale(1.25) translate(4px, -6px); }
+  100% { opacity: 0; transform: scale(0.9) translate(7px, -10px); }
+}
+
+.ns-hud-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Cleanliness Pill Badge */
+.ns-dirt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: background 0.25s ease, color 0.25s ease, transform 0.2s ease;
+  white-space: nowrap;
+}
+
+.ns-dirt-pill[data-dirt="0"] {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.ns-dirt-pill[data-dirt="1"] {
+  background: rgba(234, 179, 8, 0.24);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.48);
+}
+
+.ns-dirt-pill[data-dirt="2"] {
+  background: rgba(180, 83, 9, 0.36);
+  color: #fed7aa;
+  border-color: rgba(249, 115, 22, 0.55);
+}
+
+.ns-dirt-pill[data-dirt="3"] {
+  background: linear-gradient(90deg, rgba(120, 53, 15, 0.85), rgba(92, 52, 21, 0.9));
+  color: #ffedd5;
+  border-color: #d97706;
+}
+
+/* Bouquet Counter & Stage Badge */
+.ns-bouquet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(244, 114, 182, 0.18), rgba(251, 191, 36, 0.15));
+  border: 1px solid rgba(244, 114, 182, 0.42);
+  color: var(--ns-ivory);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ns-bouquet-pill[data-stage="5"] {
+  background: linear-gradient(90deg, rgba(244, 114, 182, 0.32), rgba(234, 179, 8, 0.28));
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.32);
+}
+
+.ns-bouquet-pill.is-pop {
+  animation: nsBouquetPop 0.38s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.ns-bouquet-pill.is-drop {
+  animation: nsBouquetDrop 0.38s ease;
+}
+
+@keyframes nsBouquetPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.13); border-color: #fde047; }
+  100% { transform: scale(1); }
+}
+
+@keyframes nsBouquetDrop {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); border-color: #f87171; }
+  65% { transform: translateX(4px); border-color: #f87171; }
+}
+
+.bouquet-icon-img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+}
+
+/* ==========================================================================
+   TOP-CENTER JOURNEY SCROLL BAR
+   ========================================================================== */
+
+.ns-journey-card {
+  justify-self: center;
+  width: 100%;
+  padding: 8px 16px 10px;
+  background: linear-gradient(180deg, rgba(16, 23, 46, 0.88), rgba(23, 32, 62, 0.82));
+  border: 1.5px solid var(--ns-gold-border);
+  border-radius: 14px;
+  box-shadow: var(--ns-shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  position: relative;
+}
+
+/* Decorative vermilion scroll rollers on left & right edges */
+.ns-journey-card::before,
+.ns-journey-card::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 5px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #eab308 0%, #d9482b 22%, #992815 78%, #eab308 100%);
+}
+
+.ns-journey-card::before {
+  left: -3px;
+}
+
+.ns-journey-card::after {
+  right: -3px;
+}
+
+.ns-journey-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: 0.03em;
+}
+
+.ns-journey-biome-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ns-journey-pct {
+  color: var(--ns-ivory-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-journey-track-wrap {
+  position: relative;
+  height: 16px;
+  display: flex;
+  align-items: center;
+}
+
+.ns-journey-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(10, 14, 30, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  display: flex;
+}
+
+.ns-zone-seg {
+  height: 100%;
+  position: relative;
+  transition: opacity 0.25s ease;
+}
+
+.ns-zone-seg--thicket {
+  width: 35%;
+  background: rgba(20, 184, 166, 0.2);
+  border-right: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.ns-zone-seg--glade {
+  width: 37%;
+  background: rgba(234, 179, 8, 0.2);
+  border-right: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.ns-zone-seg--lake {
+  width: 28%;
+  background: rgba(56, 189, 248, 0.24);
+}
+
+.ns-journey-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #14b8a6 0%, #f59e0b 52%, #f472b6 85%, #38bdf8 100%);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.55);
+  transition: width 0.08s linear;
+}
+
+.ns-runner-marker {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fb923c, #ea580c);
+  border: 2px solid #fef08a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  z-index: 3;
+  transition: left 0.08s linear;
+  animation: nsRunnerBob 0.45s ease-in-out infinite alternate;
+}
+
+.ns-runner-marker.is-jumping {
+  transform: translate(-50%, -72%) scale(1.1);
+}
+
+@keyframes nsRunnerBob {
+  from { margin-top: -1px; }
+  to { margin-top: 1.5px; }
+}
+
+.ns-sasuke-marker {
+  position: absolute;
+  top: 50%;
+  right: -4px;
+  transform: translateY(-50%);
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #3b82f6, #1e1b4b);
+  border: 2px solid #93c5fd;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  z-index: 2;
+}
+
+.ns-journey-zones {
+  display: grid;
+  grid-template-columns: 35fr 37fr 28fr;
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: rgba(226, 232, 240, 0.65);
+}
+
+.ns-zone-label {
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 2px;
+  transition: color 0.25s ease, font-weight 0.25s ease;
+}
+
+.ns-zone-label.is-active {
+  color: #fde047;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   TOP-RIGHT CONTROLS (Mute + Album)
+   ========================================================================== */
+
+.ns-hud-right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.ns-icon-btn {
+  pointer-events: auto;
+  appearance: none;
+  border: 1.5px solid var(--ns-gold-border);
+  background: linear-gradient(145deg, rgba(17, 24, 48, 0.9), rgba(30, 41, 75, 0.86));
+  color: var(--ns-ivory);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: var(--ns-shadow-card);
+  backdrop-filter: blur(8px);
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.ns-icon-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--ns-gold-bright);
+  background: linear-gradient(145deg, rgba(28, 38, 72, 0.95), rgba(42, 56, 98, 0.92));
+}
+
+.ns-icon-btn:active {
+  transform: translateY(1px);
+}
+
+.ns-icon-btn.is-muted {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
+/* ==========================================================================
+   MANGA / JRPG SPEECH BUBBLES
+   ========================================================================== */
+
+.ns-bubbles-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  overflow: hidden;
+}
+
+.ns-speech-bubble {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  max-width: 340px;
+  min-width: 170px;
+  padding: 11px 16px 12px;
+  border-radius: 16px;
+  pointer-events: none;
+  animation: nsBubbleIn 0.24s cubic-bezier(0.18, 1.35, 0.4, 1) forwards;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+}
+
+.ns-speech-bubble.is-leaving {
+  animation: nsBubbleOut 0.22s ease forwards;
+}
+
+@keyframes nsBubbleIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -82%) scale(0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
+}
+
+@keyframes nsBubbleOut {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -112%) scale(0.88);
+  }
+}
+
+.ns-bubble-speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-bottom: 5px;
+}
+
+.ns-bubble-text {
+  font-size: 14.5px;
+  line-height: 1.35;
+  font-weight: 800;
+  word-wrap: break-word;
+}
+
+/* Naruto Jagged Energetic Shout Bubble */
+.ns-speech-bubble--shout {
+  background: linear-gradient(180deg, #fffdf7 0%, #ffedd5 100%);
+  color: #1f130c;
+  border: 3px solid #ea580c;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 3px #fde047,
+    0 10px 24px rgba(154, 52, 18, 0.52);
+  animation: nsShoutPop 0.32s cubic-bezier(0.2, 1.5, 0.38, 1) forwards;
+}
+
+@keyframes nsShoutPop {
+  0% { opacity: 0; transform: translate(-50%, -80%) scale(0.55) rotate(-5deg); }
+  55% { opacity: 1; transform: translate(-50%, -103%) scale(1.07) rotate(2deg); }
+  100% { opacity: 1; transform: translate(-50%, -100%) scale(1) rotate(-1deg); }
+}
+
+.ns-speech-bubble--shout .ns-bubble-speaker {
+  background: #ea580c;
+  color: #fff7ed;
+}
+
+.ns-speech-bubble--shout::after {
+  content: '';
+  position: absolute;
+  bottom: -13px;
+  left: 34%;
+  border-width: 13px 10px 0 6px;
+  border-style: solid;
+  border-color: #ea580c transparent transparent transparent;
+}
+
+/* Sasuke Cool Dark-Blue Wavy / Tired Bubble */
+.ns-speech-bubble--sigh {
+  background: linear-gradient(160deg, rgba(16, 24, 54, 0.95) 0%, rgba(28, 39, 78, 0.95) 100%);
+  color: #e2e8f0;
+  border: 2px solid #60a5fa;
+  box-shadow:
+    0 0 0 1px rgba(147, 197, 253, 0.25),
+    0 12px 28px rgba(8, 12, 30, 0.65);
+}
+
+.ns-speech-bubble--sigh .ns-bubble-speaker {
+  background: rgba(59, 130, 246, 0.28);
+  color: #93c5fd;
+  border: 1px solid rgba(147, 197, 253, 0.4);
+}
+
+.ns-speech-bubble--sigh .ns-bubble-text {
+  font-weight: 700;
+  font-style: italic;
+}
+
+.ns-speech-bubble--sigh::after {
+  content: '';
+  position: absolute;
+  bottom: -11px;
+  left: 56%;
+  border-width: 11px 9px 0 9px;
+  border-style: solid;
+  border-color: #60a5fa transparent transparent transparent;
+}
+
+/* Warm Romantic Cutscene Bubble */
+.ns-speech-bubble--warm {
+  background: linear-gradient(160deg, rgba(24, 24, 58, 0.95) 0%, rgba(49, 29, 68, 0.94) 100%);
+  color: #fdf2f8;
+  border: 2px solid #f472b6;
+  box-shadow:
+    0 0 18px rgba(244, 114, 182, 0.35),
+    0 12px 28px rgba(10, 10, 28, 0.62);
+}
+
+.ns-speech-bubble--warm .ns-bubble-speaker {
+  background: rgba(244, 114, 182, 0.28);
+  color: #fbcfe8;
+  border: 1px solid rgba(244, 114, 182, 0.5);
+}
+
+.ns-speech-bubble--warm::after {
+  content: '';
+  position: absolute;
+  bottom: -11px;
+  left: 56%;
+  border-width: 11px 9px 0 9px;
+  border-style: solid;
+  border-color: #f472b6 transparent transparent transparent;
+}
+
+/* ==========================================================================
+   KONOHA SCROLL MODALS (Start Screen, Ending Summary, Standalone Album)
+   ========================================================================== */
+
+.ns-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 20px;
+  background: radial-gradient(circle at 50% 45%, rgba(12, 18, 38, 0.38) 0%, rgba(7, 11, 24, 0.72) 100%);
+  pointer-events: auto;
+  z-index: 40;
+  animation: nsFadeIn 0.26s ease;
+}
+
+@keyframes nsFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Konoha Scroll Card Container */
+.ns-scroll-modal {
+  position: relative;
+  width: min(820px, 94vw);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(251, 191, 36, 0.08), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(244, 114, 182, 0.08), transparent 45%),
+    linear-gradient(180deg, rgba(16, 22, 46, 0.93) 0%, rgba(22, 30, 58, 0.95) 100%);
+  border: 2px solid var(--ns-gold-border);
+  border-radius: 18px;
+  padding: 22px 26px;
+  box-shadow: var(--ns-shadow-heavy), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  color: var(--ns-ivory);
+}
+
+/* Top & Bottom Vermilion Scroll Trim Bars */
+.ns-scroll-modal::before,
+.ns-scroll-modal::after {
+  content: '';
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #eab308 0%, #d9482b 18%, #b91c1c 50%, #d9482b 82%, #eab308 100%);
+  box-shadow: 0 1px 6px rgba(217, 72, 43, 0.5);
+}
+
+.ns-scroll-modal::before {
+  margin-bottom: 14px;
+}
+
+.ns-scroll-modal::after {
+  margin-top: 16px;
+}
+
+/* Start Screen Specifics */
+.ns-start-crest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fde047;
+  margin-bottom: 6px;
+}
+
+.ns-start-title {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: clamp(22px, 2.7vw, 31px);
+  line-height: 1.2;
+  font-weight: 900;
+  background: linear-gradient(90deg, #fef08a 0%, #fbcfe8 50%, #fde047 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
+}
+
+.ns-start-subtitle {
+  margin: 0 auto 16px;
+  max-width: 620px;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ns-ivory-dim);
+}
+
+/* 3 Mini-Guide Parchment Cards */
+.ns-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.ns-guide-card {
+  background: linear-gradient(180deg, var(--ns-parchment-top) 0%, var(--ns-parchment-mid) 100%);
+  color: var(--ns-ink-dark);
+  border: 1.5px solid #d4a656;
+  border-radius: 13px;
+  padding: 12px 13px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ns-guide-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ns-guide-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(217, 72, 43, 0.14);
+  border: 1px solid rgba(185, 56, 41, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.ns-guide-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #251912;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.ns-guide-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #7c1d15;
+  line-height: 1.25;
+}
+
+.ns-guide-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--ns-ink-muted);
+  font-weight: 600;
+}
+
+/* Action Buttons */
+.ns-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ns-btn-primary {
+  pointer-events: auto;
+  appearance: none;
+  border: 2px solid #fde047;
+  background: linear-gradient(180deg, #f97316 0%, #dc2626 100%);
+  color: #fffbeb;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  padding: 11px 26px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.ns-btn-primary:hover {
+  transform: translateY(-2px) scale(1.02);
+  filter: brightness(1.07);
+  box-shadow: 0 10px 26px rgba(234, 88, 12, 0.65);
+}
+
+.ns-btn-primary:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.ns-btn-secondary {
+  pointer-events: auto;
+  appearance: none;
+  border: 1.5px solid var(--ns-gold-border);
+  background: linear-gradient(180deg, rgba(30, 41, 78, 0.92) 0%, rgba(19, 27, 54, 0.95) 100%);
+  color: #fde68a;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 11px 20px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.ns-btn-secondary:hover {
+  transform: translateY(-1px);
+  border-color: #fde047;
+  background: linear-gradient(180deg, rgba(41, 56, 102, 0.95) 0%, rgba(26, 36, 70, 0.98) 100%);
+}
+
+/* ==========================================================================
+   ENDING SUMMARY & 5/5 MEMORY ALBUM MODAL
+   ========================================================================== */
+
+.ns-ending-modal-card {
+  width: min(1060px, 95vw);
+  padding: 18px 22px;
+}
+
+.ns-ending-hero {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(30, 41, 78, 0.72) 0%, rgba(44, 27, 66, 0.68) 100%);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+  margin-bottom: 13px;
+}
+
+.ns-ending-hero.is-secret {
+  background: linear-gradient(135deg, rgba(66, 38, 18, 0.8) 0%, rgba(68, 24, 58, 0.78) 100%);
+  border-color: #fde047;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.24);
+}
+
+.ns-ending-kicker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.ns-ending-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(244, 114, 182, 0.24);
+  color: #fbcfe8;
+  border: 1px solid rgba(244, 114, 182, 0.5);
+}
+
+.ns-ending-secret-pill {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #eab308);
+  color: #1f130c;
+}
+
+.ns-ending-title {
+  margin: 0 0 9px;
+  font-size: clamp(18px, 2vw, 23px);
+  font-weight: 900;
+  color: #fef08a;
+  line-height: 1.2;
+}
+
+.ns-run-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ns-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(12, 18, 38, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ns-ivory);
+}
+
+.ns-stat-chip img {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+}
+
+.ns-ending-quotes {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+}
+
+.ns-quote-line {
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.32;
+  background: rgba(11, 16, 34, 0.72);
+}
+
+.ns-quote-line--sasuke {
+  border-left: 3px solid #60a5fa;
+  color: #e2e8f0;
+}
+
+.ns-quote-line--naruto {
+  border-left: 3px solid #fb923c;
+  color: #ffedd5;
+}
+
+.ns-quote-author {
+  font-weight: 800;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-right: 6px;
+}
+
+.ns-quote-line--sasuke .ns-quote-author {
+  color: #93c5fd;
+}
+
+.ns-quote-line--naruto .ns-quote-author {
+  color: #fdba74;
+}
+
+/* Album Section Header */
+.ns-album-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ns-album-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ns-ivory);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ns-album-counter-pill {
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(234, 179, 8, 0.22);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.5);
+}
+
+/* 5 Ending Collector Cards Grid */
+.ns-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ns-ending-card {
+  position: relative;
+  border-radius: 13px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 215px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* Unlocked Collector Card: Warm Lit Parchment & Gold */
+.ns-ending-card.is-unlocked {
+  background: linear-gradient(180deg, var(--ns-parchment-top) 0%, var(--ns-parchment-bot) 100%);
+  color: var(--ns-ink-dark);
+  border: 2px solid #eab308;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+}
+
+.ns-ending-card.is-unlocked.is-secret-card {
+  background: linear-gradient(180deg, #fffbeb 0%, #fde68a 100%);
+  border-color: #f59e0b;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.38);
+}
+
+.ns-ending-card.is-current {
+  transform: translateY(-3px);
+  box-shadow: 0 0 0 2px #f472b6, 0 10px 22px rgba(244, 114, 182, 0.38);
+}
+
+/* Locked Collector Card: Mysterious Dark Silhouette */
+.ns-ending-card.is-locked {
+  background: linear-gradient(180deg, rgba(15, 21, 42, 0.92) 0%, rgba(23, 30, 56, 0.92) 100%);
+  color: #94a3b8;
+  border: 1.5px dashed rgba(148, 163, 184, 0.38);
+}
+
+.ns-card-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.ns-card-badge {
+  padding: 2px 6px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ns-ending-card.is-unlocked .ns-card-badge {
+  background: #7c1d15;
+  color: #fef08a;
+}
+
+.ns-ending-card.is-current .ns-card-badge {
+  background: #db2777;
+  color: #fff;
+}
+
+.ns-ending-card.is-locked .ns-card-badge {
+  background: rgba(51, 65, 85, 0.7);
+  color: #cbd5e1;
+}
+
+.ns-card-art {
+  height: 76px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.ns-ending-card.is-unlocked .ns-card-art {
+  border: 1px solid rgba(180, 120, 40, 0.35);
+}
+
+.ns-ending-card.is-locked .ns-card-art {
+  background: radial-gradient(circle at 50% 50%, #1e293b 0%, #090d1a 100%);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.ns-card-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ns-ending-card.is-locked .ns-card-svg {
+  filter: brightness(0.14) saturate(0) contrast(1.4);
+  opacity: 0.72;
+}
+
+.ns-card-lock-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+}
+
+.ns-card-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.24;
+}
+
+.ns-ending-card.is-unlocked .ns-card-title {
+  color: #251912;
+}
+
+.ns-ending-card.is-locked .ns-card-title {
+  color: #cbd5e1;
+}
+
+.ns-card-desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.32;
+  font-weight: 600;
+}
+
+.ns-ending-card.is-unlocked .ns-card-desc {
+  color: #5c4636;
+}
+
+.ns-ending-card.is-locked .ns-card-desc {
+  color: #93c5fd;
+  font-style: italic;
+}
+
+/* Responsive adjustments for smaller viewports */
+@media (max-width: 980px) {
+  .ns-hud {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+  }
+  .ns-journey-card {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .ns-ending-hero {
+    grid-template-columns: 1fr;
+  }
+  .ns-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ns-guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
