@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sprite Viewer — Naruto &amp; Sasuke (Dev Tool)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c0f17;
+      --panel: #141926;
+      --panel-alt: #1a2133;
+      --border: #28324a;
+      --text: #e5ecf8;
+      --muted: #8b98b4;
+      --accent: #f97316;
+      --accent-hover: #fb923c;
+      --blue: #3b82f6;
+      --green: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .dev-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(249, 115, 22, 0.16);
+      color: #fdba74;
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      letter-spacing: 0.06em;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      border-color: #3f4e73;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b0d14;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (max-width: 900px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 0 0 8px 0;
+    }
+
+    .anim-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .anim-btn {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .anim-btn:hover {
+      background: var(--panel-alt);
+    }
+
+    .anim-btn.active {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: rgba(59, 130, 246, 0.45);
+      color: #bfdbfe;
+      font-weight: 600;
+    }
+
+    .anim-meta {
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .control-row.hidden {
+      display: none;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .control-label span.val {
+      color: #93c5fd;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-row.hidden {
+      display: none;
+    }
+
+    .bg-pills {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      border-color: var(--blue);
+      color: var(--text);
+      background: rgba(59, 130, 246, 0.16);
+    }
+
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 16px 20px 24px;
+      overflow-y: auto;
+      min-width: 0;
+    }
+
+    .stage-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .stage-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .zoom-bar,
+    .playback-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.12s ease;
+    }
+
+    .btn:hover {
+      border-color: #4b5d88;
+      background: #232d45;
+    }
+
+    .btn.active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b0d14;
+    }
+
+    .btn.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .stage-viewport {
+      min-height: 400px;
+      max-height: 62vh;
+      overflow: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      position: relative;
+    }
+
+    .stage-viewport.bg-checker {
+      background-color: #1c2230;
+      background-image:
+        linear-gradient(45deg, #262e42 25%, transparent 25%),
+        linear-gradient(-45deg, #262e42 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #262e42 75%),
+        linear-gradient(-45deg, transparent 75%, #262e42 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    .stage-viewport.bg-dark {
+      background: #090b10;
+    }
+
+    .stage-viewport.bg-light {
+      background: #e2e8f0;
+    }
+
+    .stage-viewport.bg-forest {
+      background: linear-gradient(180deg, #1b3a4b 0%, #2d5a3c 70%, #3b2f24 100%);
+    }
+
+    #preview-canvas {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      cursor: crosshair;
+    }
+
+    .inspector-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      padding-top: 4px;
+    }
+
+    .pixel-swatch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text);
+    }
+
+    .pixel-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: transparent;
+    }
+
+    .frame-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 4px 2px;
+    }
+
+    .frame-thumb {
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      border-radius: 8px;
+      padding: 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .frame-thumb.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    .frame-thumb canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .frame-thumb span {
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .export-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .export-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    select {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .gallery-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .pose-card {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: 0.12s ease;
+    }
+
+    .pose-card:hover {
+      border-color: #4b5d88;
+    }
+
+    .pose-card.active {
+      border-color: var(--accent);
+      background: rgba(249, 115, 22, 0.12);
+    }
+
+    .pose-card canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .pose-card-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      word-break: break-word;
+    }
+
+    .pose-card-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .kbd-hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Sprite Viewer — Наруто и Саске</h1>
+      <span class="dev-badge">DEV TOOL</span>
+    </div>
+    <nav class="tabs" id="character-tabs" aria-label="Персонажи">
+      <button type="button" class="tab-btn active" data-char="naruto">Наруто (64×64)</button>
+      <button type="button" class="tab-btn" data-char="sasuke">Саске (64×64)</button>
+      <button type="button" class="tab-btn" data-char="portrait">Портрет HUD (48×48)</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div>
+        <h2 class="section-title">Анимации и позы</h2>
+        <div class="anim-list" id="anim-list"></div>
+      </div>
+
+      <div>
+        <h2 class="section-title">Состояние спрайта</h2>
+        <div class="control-group">
+          <div class="control-row" id="dirt-row">
+            <label class="control-label" for="dirt-range">
+              <span>Уровень грязи</span>
+              <span class="val" id="dirt-val">0</span>
+            </label>
+            <input type="range" id="dirt-range" min="0" max="3" step="1" value="0" />
+          </div>
+
+          <div class="control-row" id="bouquet-row">
+            <label class="control-label" for="bouquet-range">
+              <span>Стадия букета</span>
+              <span class="val" id="bouquet-val">0</span>
+            </label>
+            <input type="range" id="bouquet-range" min="0" max="5" step="1" value="0" />
+          </div>
+
+          <label class="checkbox-row" id="cheek-row">
+            <input type="checkbox" id="cheek-wiped" />
+            <span>Вытертая щёчка (cheekWiped)</span>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="section-title">Отображение</h2>
+        <div class="control-group">
+          <div class="bg-pills" id="bg-pills">
+            <button type="button" class="pill-btn active" data-bg="checker">Шахматка</button>
+            <button type="button" class="pill-btn" data-bg="dark">Тёмный</button>
+            <button type="button" class="pill-btn" data-bg="light">Светлый</button>
+            <button type="button" class="pill-btn" data-bg="forest">Лес</button>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="grid-toggle" checked />
+            <span>Пиксельная сетка (от 4×)</span>
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div class="stage-card">
+        <div class="stage-toolbar">
+          <div class="zoom-bar" id="zoom-bar">
+            <span class="anim-meta">Зум:</span>
+            <button type="button" class="btn" data-zoom="1">1×</button>
+            <button type="button" class="btn" data-zoom="2">2×</button>
+            <button type="button" class="btn" data-zoom="4">4×</button>
+            <button type="button" class="btn active" data-zoom="6">6×</button>
+            <button type="button" class="btn" data-zoom="8">8×</button>
+            <button type="button" class="btn" data-zoom="10">10×</button>
+          </div>
+
+          <div class="playback-bar">
+            <button type="button" class="btn primary" id="play-btn">Пауза</button>
+            <button type="button" class="btn" id="prev-frame-btn" title="Предыдущий кадр">◀</button>
+            <button type="button" class="btn" id="next-frame-btn" title="Следующий кадр">▶</button>
+            <label class="anim-meta" for="fps-range">FPS: <strong id="fps-val">8</strong></label>
+            <input type="range" id="fps-range" min="1" max="24" step="1" value="8" style="width: 90px;" />
+            <span class="anim-meta" id="frame-counter">Кадр 1 / 6</span>
+          </div>
+        </div>
+
+        <div class="stage-viewport bg-checker" id="stage-viewport">
+          <canvas id="preview-canvas" width="384" height="384"></canvas>
+        </div>
+
+        <div class="inspector-bar">
+          <div class="pixel-swatch-wrap">
+            <span class="pixel-swatch" id="pixel-swatch"></span>
+            <span id="pixel-info">Наведите курсор на спрайт для инспекции пикселя</span>
+          </div>
+          <span class="kbd-hint">Space — пауза/пуск • ←/→ — кадр • Колесо — зум</span>
+        </div>
+
+        <div class="frame-strip" id="frame-strip"></div>
+      </div>
+
+      <div class="export-bar">
+        <div class="export-controls">
+          <label class="anim-meta" for="export-scale">Масштаб PNG:</label>
+          <select id="export-scale">
+            <option value="1" selected>1× (оригинал)</option>
+            <option value="2">2× (как в игре)</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+          </select>
+        </div>
+        <div class="export-controls">
+          <button type="button" class="btn primary" id="export-frame-btn">Скачать кадр (PNG)</button>
+          <button type="button" class="btn" id="export-strip-btn">Скачать спрайтшит анимации (PNG)</button>
+          <button type="button" class="btn" id="export-sheet-btn">Скачать лист всех поз (PNG)</button>
+        </div>
+      </div>
+
+      <div class="gallery-card">
+        <h2 class="section-title">Все позы и анимации выбранного персонажа</h2>
+        <div class="gallery-grid" id="pose-gallery"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/dev/spriteViewer.js"></script>
+</body>
+</html>
