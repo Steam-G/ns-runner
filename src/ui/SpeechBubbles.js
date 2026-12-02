@@ -4,11 +4,25 @@
  * and cool dark-indigo / warm romantic bubbles for Sasuke by the lake.
  */
 
-const NARUTO_TRIP_SHOUTS = [
+export const NARUTO_TRIP_SHOUTS = [
   '«Даттебайо!! Опять корень!»',
   '«Тьфу, грязища — Даттебайо!!»',
   '«Главное — букет цел, Даттебайо!!»',
   '«Прямо носом в лужу... Даттебайо!!»',
+];
+
+export const NARUTO_BEE_SHOUTS = [
+  '«Ай-яй-яй, пчела!! Даттебайо!»',
+  '«Жалится, зараза — Даттебайо!!»',
+  '«Ой, сердитая пчёлка у цветка — Даттебайо!!»',
+  '«Ай, ужалила! Ноги сами несут — Даттебайо!!»',
+];
+
+export const NARUTO_BANANA_SHOUTS = [
+  '«Уо-о-о, банановая кожура!! Даттебайо!»',
+  '«Скользко на банане — Даттебайо!!»',
+  '«Кто бросил банановую кожуру?! Букет держу!!»',
+  '«Качусь на банане — тормозов нет, Даттебайо!!»',
 ];
 
 const SASUKE_ENDING_LINES = {
@@ -66,6 +80,8 @@ export class SpeechBubbles {
 
     this._activeBySpeaker = new Map();
     this._tripCounter = 0;
+    this._beeCounter = 0;
+    this._bananaCounter = 0;
   }
 
   /**
@@ -158,6 +174,42 @@ export class SpeechBubbles {
       yPercent: 39,
       style: 'shout',
       durationMs: 2600,
+    });
+  }
+
+  /**
+   * Convenience helper: triggers Naruto's comic shout when stung by an angry bee.
+   */
+  triggerNarutoBeeShout(stingCount) {
+    const idx = (typeof stingCount === 'number' && stingCount > 0)
+      ? (stingCount - 1) % NARUTO_BEE_SHOUTS.length
+      : (this._beeCounter++ % NARUTO_BEE_SHOUTS.length);
+    const line = NARUTO_BEE_SHOUTS[idx];
+    return this.show({
+      speaker: 'naruto',
+      text: line,
+      xPercent: 34,
+      yPercent: 37,
+      style: 'shout',
+      durationMs: 2400,
+    });
+  }
+
+  /**
+   * Convenience helper: triggers Naruto's comic shout when slipping on a banana peel.
+   */
+  triggerNarutoBananaShout(slipCount) {
+    const idx = (typeof slipCount === 'number' && slipCount > 0)
+      ? (slipCount - 1) % NARUTO_BANANA_SHOUTS.length
+      : (this._bananaCounter++ % NARUTO_BANANA_SHOUTS.length);
+    const line = NARUTO_BANANA_SHOUTS[idx];
+    return this.show({
+      speaker: 'naruto',
+      text: line,
+      xPercent: 34,
+      yPercent: 38,
+      style: 'shout',
+      durationMs: 2400,
     });
   }
 

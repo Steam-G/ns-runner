@@ -1,9 +1,14 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
   ALL_ENDINGS_META,
+  BANANA_SLIDE_DURATION,
+  BEE_STING_BOOST_DURATION,
+  BEE_STING_SPEED_MULTIPLIER,
   CLEAR_RUNWAY_START,
   ENDINGS_STORAGE_KEY,
   EndingsPersistence,
+  FAST_FALL_VELOCITY,
+  FROG_BOUNCE_VELOCITY,
   GameplayManager,
   ROCK_STUMBLE_DURATION,
   TRIP_FACEPLANT_END,
@@ -198,10 +203,16 @@ describe('Gameplay Module — Naruto & Sasuke: Path to the Heart', () => {
     });
 
     it('requires Chakra Double Jump to reach high tree-branch rare flowers (+2)', () => {
-      // Single jump test over first root+puddle combo with overhead branch flower
+      // Pick a root+puddle combo without a frog_spring trampoline right in front of it
       const gmSingle = new GameplayManager({ seed: 2026 });
       gmSingle.start();
-      const firstRoot = gmSingle.getState().obstacles.find((o) => o.type === 'root');
+      const frogs = gmSingle.getState().obstacles.filter((o) => o.type === 'frog_spring');
+      const firstRoot = gmSingle
+        .getState()
+        .obstacles.find(
+          (o) => o.type === 'root' && !frogs.some((fr) => Math.abs(fr.x - o.x) < 75),
+        );
+      expect(firstRoot).toBeDefined();
       const overheadFlower = gmSingle
         .getState()
         .flowers.find((f) => f.highBranch && Math.abs(f.x - (firstRoot.x + 18)) < 5);
@@ -216,7 +227,12 @@ describe('Gameplay Module — Naruto & Sasuke: Path to the Heart', () => {
       // Now repeat with Chakra Double Jump -> collects the +2 high-branch flower AND clears mud!
       const gmDouble = new GameplayManager({ seed: 2026 });
       gmDouble.start();
-      const root2 = gmDouble.getState().obstacles.find((o) => o.type === 'root');
+      const frogs2 = gmDouble.getState().obstacles.filter((o) => o.type === 'frog_spring');
+      const root2 = gmDouble
+        .getState()
+        .obstacles.find(
+          (o) => o.type === 'root' && !frogs2.some((fr) => Math.abs(fr.x - o.x) < 75),
+        );
       const highFlower2 = gmDouble
         .getState()
         .flowers.find((f) => f.highBranch && Math.abs(f.x - (root2.x + 18)) < 5);
@@ -550,6 +566,136 @@ describe('Gameplay Module — Naruto & Sasuke: Path to the Heart', () => {
       p2.reset();
       store.set(ENDINGS_STORAGE_KEY, '{corrupt_json');
       expect(p2.getUnlocked()).toEqual([]);
+    });
+  });
+
+  describe('Sprint P1: Interactive Props, Variable Jump, Fast-Fall & Dynamic Pacing', () => {
+    it('generates at least 3 frog_spring, 3 angry_bee, and 3 banana_peel props across the chunked track', () => {
+      const track = generateTrack({ seed: 2026 });
+      const frogs = track.obstacles.filter((o) => o.type === 'frog_spring');
+      const bees = track.obstacles.filter((o) => o.type === 'angry_bee');
+      const bananas = track.obstacles.filter((o) => o.type === 'banana_peel');
+
+      expect(frogs.length).toBeGreaterThanOrEqual(3);
+      expect(bees.length).toBeGreaterThanOrEqual(3);
+      expect(bananas.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('launches Naruto high off frog_spring (vy=165) while keeping 1 mid-air Chakra Double Jump available', () => {
+      const gm = new GameplayManager({ seed: 2026 });
+      gm.start();
+      const frog = gm.getState().obstacles.find((o) => o.type === 'frog_spring');
+      expect(frog).toBeDefined();
+
+      gm.distance = frog.x - 4;
+      gm.narutoY = 0;
+      gm.isGrounded = true;
+
+      const bounceStep = gm.update(0.05);
+      expect(bounceStep.events.some((e) => e.type === 'frog_bounce')).toBe(true);
+      expect(bounceStep.stateSnapshot.isGrounded).toBe(false);
+      expect(bounceStep.stateSnapshot.narutoVy).toBeGreaterThan(FROG_BOUNCE_VELOCITY - 25);
+      expect(bounceStep.stateSnapshot.jumpCount).toBe(1);
+
+      // Mid-air Chakra Double Jump is still available after frog launch!
+      expect(gm.jump()).toBe(true);
+      expect(gm.getState().jumpCount).toBe(2);
+    });
+
+    it('triggers angry_bee sting: -1 flower, flower_dropped event, and 1.45x panic speed boost for 1.8s', () => {
+      const gm = new GameplayManager({ seed: 2026 });
+      gm.start();
+      const bee = gm.getState().obstacles.find((o) => o.type === 'angry_bee');
+      expect(bee).toBeDefined();
+
+      gm.flowers.forEach((f) => {
+        f.collected = true;
+      });
+      gm.flowerScore = 4;
+      gm.bouquetStage = getBouquetStage(4);
+      gm.distance = bee.x - 3;
+      gm.narutoY = Math.max(0, bee.baseY - 6);
+      gm.isGrounded = false;
+      gm.narutoVy = 0;
+
+      const stingStep = gm.update(0.05);
+      expect(stingStep.events.some((e) => e.type === 'bee_sting')).toBe(true);
+      expect(stingStep.events.some((e) => e.type === 'flower_dropped' && e.reason === 'bee_sting')).toBe(true);
+      expect(stingStep.stateSnapshot.flowerScore).toBe(3);
+      expect(stingStep.stateSnapshot.beeBoostTimer).toBeGreaterThan(BEE_STING_BOOST_DURATION - 0.15);
+      expect(stingStep.stateSnapshot.speedMultiplier).toBeGreaterThanOrEqual(BEE_STING_SPEED_MULTIPLIER);
+    });
+
+    it('triggers banana_peel sliding phase (1.1s, jump locked) and chains into mud trip when sliding into root/puddle', () => {
+      const gm = new GameplayManager({ seed: 2026 });
+      gm.start();
+      const peel = gm.getState().obstacles.find((o) => o.type === 'banana_peel');
+      expect(peel).toBeDefined();
+
+      gm.distance = peel.x - 4;
+      gm.narutoY = 0;
+      gm.isGrounded = true;
+
+      const slipStep = gm.update(0.05);
+      expect(slipStep.events.some((e) => e.type === 'banana_slip')).toBe(true);
+      expect(slipStep.stateSnapshot.phase).toBe('sliding');
+      expect(slipStep.stateSnapshot.animState).toBe('banana_slide');
+      expect(slipStep.stateSnapshot.slideTimer).toBeGreaterThan(BANANA_SLIDE_DURATION - 0.15);
+
+      // Jumping is locked during banana slide!
+      expect(gm.jump()).toBe(false);
+    });
+
+    it('supports variable jump height via releaseJump() and rapid descent via fastFall()', () => {
+      // Short hop via releaseJump()
+      const gmShort = new GameplayManager({ seed: 42 });
+      gmShort.start();
+      gmShort.jump();
+      gmShort.update(0.06);
+      expect(gmShort.releaseJump()).toBe(true);
+      let shortPeak = 0;
+      for (let i = 0; i < 40; i++) {
+        gmShort.update(1 / 60);
+        shortPeak = Math.max(shortPeak, gmShort.getState().narutoY);
+      }
+
+      // Full hold jump without releaseJump()
+      const gmFull = new GameplayManager({ seed: 42 });
+      gmFull.start();
+      gmFull.jump();
+      let fullPeak = 0;
+      for (let i = 0; i < 50; i++) {
+        gmFull.update(1 / 60);
+        fullPeak = Math.max(fullPeak, gmFull.getState().narutoY);
+      }
+
+      expect(shortPeak).toBeLessThan(fullPeak - 4);
+
+      // Fast-fall mid-air
+      const gmFall = new GameplayManager({ seed: 42 });
+      gmFall.start();
+      gmFall.jump();
+      gmFall.update(0.2);
+      expect(gmFall.fastFall()).toBe(true);
+      expect(gmFall.getState().narutoVy).toBeLessThanOrEqual(FAST_FALL_VELOCITY);
+      expect(gmFall.getState().isFastFalling).toBe(true);
+    });
+
+    it('completes an uninterrupted run across RUN_DISTANCE in ~40..49 seconds', () => {
+      const gm = new GameplayManager({ seed: 2026 });
+      gm.start();
+      // Clear obstacles so we measure pure uninterrupted pacing curve
+      gm.obstacles.forEach((o) => {
+        o.hit = true;
+      });
+      let elapsed = 0;
+      while (gm.getState().phase !== 'cutscene' && elapsed < 70) {
+        gm.update(0.1);
+        elapsed += 0.1;
+      }
+      expect(gm.getState().phase).toBe('cutscene');
+      expect(elapsed).toBeGreaterThanOrEqual(40);
+      expect(elapsed).toBeLessThanOrEqual(49);
     });
   });
 });

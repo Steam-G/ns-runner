@@ -311,7 +311,7 @@ export class VoiceAndSfx {
   }
 
   // =========================================================================
-  // 12 Expressive Procedural SFX
+  // 16 Expressive Procedural SFX
   // =========================================================================
 
   /**
@@ -344,6 +344,18 @@ export class VoiceAndSfx {
         break;
       case 'rock_hit':
         this._sfxRockHit(t);
+        break;
+      case 'frog_bounce':
+        this._sfxFrogBounce(t);
+        break;
+      case 'bee_sting':
+        this._sfxBeeSting(t);
+        break;
+      case 'banana_slip':
+        this._sfxBananaSlip(t);
+        break;
+      case 'fast_fall':
+        this._sfxFastFall(t);
         break;
       case 'bouquet_give':
         this._sfxBouquetGive(t);
@@ -378,6 +390,11 @@ export class VoiceAndSfx {
       mud_faceplant: 'mud_splat',
       faceplant: 'mud_splat',
       rock_stumble: 'rock_hit',
+      frog_spring: 'frog_bounce',
+      angry_bee: 'bee_sting',
+      bee_panic: 'bee_sting',
+      banana_peel: 'banana_slip',
+      banana_slide: 'banana_slip',
       take_bouquet: 'bouquet_give',
       bouquet_handoff: 'bouquet_give',
       kiss_cheek: 'kiss',
@@ -493,6 +510,175 @@ export class VoiceAndSfx {
     this._playTone(t, 165, 62, 0.12, 'triangle', 0.30);
     this._playFilteredNoise(t, 0.07, 'lowpass', 950, 1.8, 0.24);
     this._playTone(t + 0.05, 280, 420, 0.11, 'sine', 0.16);
+  }
+
+  _sfxFrogBounce(t) {
+    // Rubbery Mount Myoboku "Boing-Kero!" (resonant spring sweep + throat-sac croak burst)
+    const springDur = 0.28;
+    const springEnd = t + springDur;
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145, t);
+    osc.frequency.exponentialRampToValueAtTime(640, t + 0.19);
+    osc.frequency.exponentialRampToValueAtTime(520, springEnd);
+
+    // Rubbery coil wobble on the spring pitch
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 24;
+    lfoGain.gain.setValueAtTime(42, t);
+    lfoGain.gain.exponentialRampToValueAtTime(4, springEnd);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.28, t + 0.015);
+    env.gain.exponentialRampToValueAtTime(0.0001, springEnd);
+
+    osc.connect(env);
+    env.connect(this.sfxBus);
+    osc.start(t);
+    lfo.start(t);
+    osc.stop(springEnd + 0.02);
+    lfo.stop(springEnd + 0.02);
+
+    // Throat-sac croak burst ("Ke-ro!")
+    const croakStart = t + 0.03;
+    const croakEnd = croakStart + 0.14;
+    const croakOsc = this.ctx.createOscillator();
+    croakOsc.type = 'sawtooth';
+    croakOsc.frequency.setValueAtTime(125, croakStart);
+    croakOsc.frequency.exponentialRampToValueAtTime(195, croakStart + 0.06);
+    croakOsc.frequency.exponentialRampToValueAtTime(140, croakEnd);
+
+    const croakBp = this.ctx.createBiquadFilter();
+    croakBp.type = 'bandpass';
+    croakBp.frequency.setValueAtTime(680, croakStart);
+    croakBp.frequency.exponentialRampToValueAtTime(1250, croakEnd);
+    croakBp.Q.value = 4.2;
+
+    const croakEnv = this.ctx.createGain();
+    croakEnv.gain.setValueAtTime(0.0001, croakStart);
+    croakEnv.gain.linearRampToValueAtTime(0.22, croakStart + 0.015);
+    croakEnv.gain.exponentialRampToValueAtTime(0.0001, croakEnd);
+
+    croakOsc.connect(croakBp);
+    croakBp.connect(croakEnv);
+    croakEnv.connect(this.sfxBus);
+    croakOsc.start(croakStart);
+    croakOsc.stop(croakEnd + 0.02);
+  }
+
+  _sfxBeeSting(t) {
+    // Angry bumblebee sawtooth buzz zip + sharp comic zap sting pop!
+    const buzzDur = 0.16;
+    const buzzEnd = t + buzzDur;
+
+    const buzzOsc = this.ctx.createOscillator();
+    buzzOsc.type = 'sawtooth';
+    buzzOsc.frequency.setValueAtTime(190, t);
+    buzzOsc.frequency.exponentialRampToValueAtTime(350, t + 0.09);
+    buzzOsc.frequency.exponentialRampToValueAtTime(220, buzzEnd);
+
+    const wingLfo = this.ctx.createOscillator();
+    const wingGain = this.ctx.createGain();
+    wingLfo.frequency.value = 46;
+    wingGain.gain.value = 28;
+    wingLfo.connect(wingGain);
+    wingGain.connect(buzzOsc.frequency);
+
+    const buzzBp = this.ctx.createBiquadFilter();
+    buzzBp.type = 'bandpass';
+    buzzBp.frequency.value = 1150;
+    buzzBp.Q.value = 2.4;
+
+    const buzzEnv = this.ctx.createGain();
+    buzzEnv.gain.setValueAtTime(0.0001, t);
+    buzzEnv.gain.linearRampToValueAtTime(0.24, t + 0.012);
+    buzzEnv.gain.exponentialRampToValueAtTime(0.0001, buzzEnd);
+
+    buzzOsc.connect(buzzBp);
+    buzzBp.connect(buzzEnv);
+    buzzEnv.connect(this.sfxBus);
+
+    buzzOsc.start(t);
+    wingLfo.start(t);
+    buzzOsc.stop(buzzEnd + 0.02);
+    wingLfo.stop(buzzEnd + 0.02);
+
+    // Sharp comic sting zap + startled high pop!
+    this._playTone(t + 0.085, 2100, 620, 0.065, 'triangle', 0.27);
+    this._playFilteredNoise(t + 0.085, 0.045, 'bandpass', 2800, 3.0, 0.20);
+    this._playTone(t + 0.13, 780, 1320, 0.09, 'sine', 0.20);
+  }
+
+  _sfxBananaSlip(t) {
+    // Classic cartoon slide whistle "wheee-woop!" + sandal skid noise
+    this._playFilteredNoise(t, 0.11, 'bandpass', 2050, 2.2, 0.18);
+
+    const dur = 0.30;
+    const end = t + dur;
+    const whistle1 = this.ctx.createOscillator();
+    whistle1.type = 'sine';
+    whistle1.frequency.setValueAtTime(370, t);
+    whistle1.frequency.exponentialRampToValueAtTime(1260, t + 0.14);
+    whistle1.frequency.exponentialRampToValueAtTime(490, t + 0.23);
+    whistle1.frequency.exponentialRampToValueAtTime(980, end);
+
+    const whistle2 = this.ctx.createOscillator();
+    whistle2.type = 'triangle';
+    whistle2.frequency.setValueAtTime(740, t);
+    whistle2.frequency.exponentialRampToValueAtTime(2520, t + 0.14);
+    whistle2.frequency.exponentialRampToValueAtTime(980, t + 0.23);
+    whistle2.frequency.exponentialRampToValueAtTime(1960, end);
+
+    const g2 = this.ctx.createGain();
+    g2.gain.value = 0.22;
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.24, t + 0.018);
+    env.gain.setValueAtTime(0.21, t + 0.20);
+    env.gain.exponentialRampToValueAtTime(0.0001, end);
+
+    whistle1.connect(env);
+    whistle2.connect(g2);
+    g2.connect(env);
+    env.connect(this.sfxBus);
+
+    whistle1.start(t);
+    whistle2.start(t);
+    whistle1.stop(end + 0.02);
+    whistle2.stop(end + 0.02);
+  }
+
+  _sfxFastFall(t) {
+    // Crisp downward air dive whoosh
+    const dur = 0.16;
+    const end = t + dur;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2300, t);
+    bp.frequency.exponentialRampToValueAtTime(520, end);
+    bp.Q.value = 1.6;
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.22, t + 0.018);
+    env.gain.exponentialRampToValueAtTime(0.0001, end);
+
+    src.connect(bp);
+    bp.connect(env);
+    env.connect(this.sfxBus);
+    src.start(t);
+    src.stop(end + 0.02);
+
+    this._playTone(t, 620, 165, 0.14, 'triangle', 0.19);
   }
 
   _sfxBouquetGive(t) {

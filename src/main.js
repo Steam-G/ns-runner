@@ -11,6 +11,7 @@ import { UIManager } from './ui/index.js';
 import { WorldScene } from './world/WorldScene.js';
 
 const POST_CUTSCENE_HOLD_SEC = 1.8;
+const MIN_VARIABLE_JUMP_HOLD_MS = 30;
 
 function bootstrapGame() {
   const container = document.getElementById('app') || document.body;
@@ -30,7 +31,7 @@ function bootstrapGame() {
     spriteAtlas,
   });
 
-  // 3. Cutscene & Pause runtime state
+  // 3. Cutscene, Pause & Variable-Jump Input runtime state
   let activeCutscene = null;
   let lastCutsceneFrame = null;
   let cutsceneElapsed = 0;
@@ -42,6 +43,14 @@ function bootstrapGame() {
   let hasInteracted = false;
   let rotateWarningDismissed = false;
   let lastNow = performance.now();
+
+  let jumpKeyDownCode = null;
+  let jumpKeyPressStartMs = 0;
+  let pointerDownActive = false;
+  let pointerDownStartMs = 0;
+  let pointerStartX = 0;
+  let pointerStartY = 0;
+  let pointerSwipedDown = false;
 
   // 4. Konoha Scroll HUD, Pause Modal, Portrait Rotate Overlay & Endings Memory Album UI
   const ui = new UIManager({
@@ -87,7 +96,6 @@ function bootstrapGame() {
     },
   });
 
-  // Sync initial volume slider state
   if (typeof ui.setVolumeState === 'function') {
     const initVol = typeof audio.getVolume === 'function' ? audio.getVolume() : audio.volume ?? 0.85;
     ui.setVolumeState(initVol);
@@ -124,10 +132,18 @@ function bootstrapGame() {
     }
   }
 
+  function resetInputTracking() {
+    jumpKeyDownCode = null;
+    jumpKeyPressStartMs = 0;
+    pointerDownActive = false;
+    pointerSwipedDown = false;
+  }
+
   function clearPauseState() {
     isPaused = false;
     pauseReason = 'manual';
     lastNow = performance.now();
+    resetInputTracking();
     audio.setPausedDuck?.(false);
     if (!document.hidden && !(isMobilePortraitViewport() && !rotateWarningDismissed)) {
       audio.setSystemSuspended?.(false);
@@ -144,6 +160,7 @@ function bootstrapGame() {
     isPaused = true;
     pauseReason = reason;
     lastNow = performance.now();
+    resetInputTracking();
 
     if (reason === 'auto' || reason === 'portrait') {
       audio.setSystemSuspended?.(true);
@@ -161,6 +178,7 @@ function bootstrapGame() {
     isPaused = false;
     pauseReason = 'manual';
     lastNow = performance.now();
+    resetInputTracking();
 
     audio.setPausedDuck?.(false);
     if (!document.hidden) {
@@ -182,7 +200,6 @@ function bootstrapGame() {
         audio.setSystemSuspended?.(true);
       }
     } else if (!document.hidden) {
-      // Returned to landscape: restore audio readiness while keeping Pause Modal open if paused!
       audio.setSystemSuspended?.(false);
       if (isPaused) {
         audio.setPausedDuck?.(true);
@@ -254,6 +271,18 @@ function bootstrapGame() {
     return gameplay.jump();
   }
 
+  function triggerReleaseJump() {
+    if (isPaused) return false;
+    return typeof gameplay.releaseJump === 'function' ? gameplay.releaseJump() : false;
+  }
+
+  function triggerFastFall() {
+    if (isPaused) return false;
+    hasInteracted = true;
+    audio.init().catch(() => {});
+    return typeof gameplay.fastFall === 'function' ? gameplay.fastFall() : false;
+  }
+
   function setMuted(muted) {
     audio.setMuted(Boolean(muted));
     const nowMuted = audio.isMuted();
@@ -311,6 +340,49 @@ function bootstrapGame() {
           world.triggerDoubleJumpFx(ev.x ?? stateSnapshot.distance, ev.y ?? stateSnapshot.narutoY);
           break;
 
+        case 'fast_fall':
+          audio.playSfx('fast_fall');
+          break;
+
+        case 'frog_bounce':
+          audio.playSfx('frog_bounce');
+          world.triggerFrogBounceFx(ev.x ?? stateSnapshot.distance, ev.y ?? 0);
+          break;
+
+        case 'bee_sting': {
+          audio.playSfx('bee_sting');
+          audio.playVoice('naruto', 'dattebayo');
+          world.triggerBeeStingFx(ev.x ?? stateSnapshot.distance, ev.y ?? stateSnapshot.narutoY);
+          world.triggerCameraShake(0.16, 0.24);
+          if (typeof ui.triggerNarutoBeeShout === 'function') {
+            ui.triggerNarutoBeeShout();
+          } else {
+            ui.showSpeechBubble({
+              speaker: 'naruto',
+              text: '«Ай-яй-яй, пчела!! Даттебайо!»',
+              style: 'shout',
+              durationMs: 2400,
+            });
+          }
+          break;
+        }
+
+        case 'banana_slip': {
+          audio.playSfx('banana_slip');
+          world.triggerBananaSlipFx(ev.x ?? stateSnapshot.distance, 0);
+          if (typeof ui.triggerNarutoBananaShout === 'function') {
+            ui.triggerNarutoBananaShout();
+          } else {
+            ui.showSpeechBubble({
+              speaker: 'naruto',
+              text: '«Уо-о-о, банановая кожура!! Даттебайо!»',
+              style: 'shout',
+              durationMs: 2400,
+            });
+          }
+          break;
+        }
+
         case 'flower_collected':
           audio.playSfx('flower_pickup', { bouquetStage: ev.bouquetStage });
           world.triggerFlowerPickupFx(ev.x, ev.y, ev.flowerType);
@@ -335,7 +407,11 @@ function bootstrapGame() {
 
         case 'flower_dropped':
           audio.playSfx('flower_drop');
-          world.triggerFlowerDropFx(ev.x ?? stateSnapshot.distance, 0);
+          world.triggerFlowerDropFx(
+            ev.x ?? stateSnapshot.distance,
+            ev.y ?? stateSnapshot.narutoY ?? 0,
+            ev.flowerType || 'sunflower'
+          );
           break;
 
         case 'biome_change':
@@ -409,7 +485,6 @@ function bootstrapGame() {
       world.triggerEndingParticles(frame.particleEvent.type, frame.particleEvent);
     }
 
-    // Hold 1.8s after cutscene completion so players savor the lakeside pose & water reflection!
     if (frame.completed && !endingScreenShown) {
       postCutsceneHoldElapsed += dt;
       if (postCutsceneHoldElapsed >= POST_CUTSCENE_HOLD_SEC) {
@@ -442,7 +517,16 @@ function bootstrapGame() {
     return Boolean(albumEl && !albumEl.classList.contains('ns-hidden'));
   }
 
-  // 5. Keyboard, Pointer, Visibility & Orientation Listeners
+  function isActiveRunPhase(phase) {
+    return (
+      phase === 'running' ||
+      phase === 'tripping' ||
+      phase === 'stumbling' ||
+      phase === 'sliding'
+    );
+  }
+
+  // 5. Keyboard, Pointer (Variable Jump + Fast-Fall Swipe), Visibility & Orientation Listeners
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     hasInteracted = true;
@@ -455,10 +539,9 @@ function bootstrapGame() {
 
     const st = gameplay.getState();
 
-    // Pause / Resume keyboard controls
     if (isPaused) {
       if (e.code === 'Escape' && isAlbumModalOpen()) {
-        return; // Let UIManager close Album modal first
+        return;
       }
       if (e.code === 'Space' || e.code === 'KeyP' || e.code === 'Escape') {
         e.preventDefault();
@@ -489,6 +572,14 @@ function bootstrapGame() {
       return;
     }
 
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      if (isActiveRunPhase(st.phase)) {
+        e.preventDefault();
+        triggerFastFall();
+      }
+      return;
+    }
+
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       if (st.phase === 'ended' && e.code === 'Space') {
         e.preventDefault();
@@ -496,9 +587,21 @@ function bootstrapGame() {
         return;
       }
 
-      if (st.phase === 'running' || st.phase === 'tripping' || st.phase === 'stumbling') {
+      if (isActiveRunPhase(st.phase)) {
         e.preventDefault();
+        jumpKeyDownCode = e.code;
+        jumpKeyPressStartMs = performance.now();
         triggerJump();
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (jumpKeyDownCode && e.code === jumpKeyDownCode) {
+      const heldMs = performance.now() - jumpKeyPressStartMs;
+      jumpKeyDownCode = null;
+      if (!isPaused && heldMs >= MIN_VARIABLE_JUMP_HOLD_MS) {
+        triggerReleaseJump();
       }
     }
   });
@@ -509,13 +612,40 @@ function bootstrapGame() {
       hasInteracted = true;
       if (isPaused) return;
       const st = gameplay.getState();
-      if (st.phase === 'running' || st.phase === 'tripping' || st.phase === 'stumbling') {
+      if (isActiveRunPhase(st.phase)) {
+        pointerDownActive = true;
+        pointerDownStartMs = performance.now();
+        pointerStartX = e.clientX ?? 0;
+        pointerStartY = e.clientY ?? 0;
+        pointerSwipedDown = false;
         triggerJump();
       }
     });
   }
 
-  // Technical Auto-Pause on Tab Hidden / Window Blur (keeps Pause Modal open upon return!)
+  window.addEventListener('pointermove', (e) => {
+    if (!pointerDownActive || pointerSwipedDown || isPaused) return;
+    const dx = (e.clientX ?? 0) - pointerStartX;
+    const dy = (e.clientY ?? 0) - pointerStartY;
+    if (dy > 32 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+      pointerSwipedDown = true;
+      triggerFastFall();
+    }
+  });
+
+  const onPointerEnd = () => {
+    if (!pointerDownActive) return;
+    const heldMs = performance.now() - pointerDownStartMs;
+    const wasSwipeDown = pointerSwipedDown;
+    pointerDownActive = false;
+    pointerSwipedDown = false;
+    if (!isPaused && !wasSwipeDown && heldMs >= MIN_VARIABLE_JUMP_HOLD_MS) {
+      triggerReleaseJump();
+    }
+  };
+  window.addEventListener('pointerup', onPointerEnd);
+  window.addEventListener('pointercancel', onPointerEnd);
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       audio.setSystemSuspended?.(true);
@@ -568,7 +698,6 @@ function bootstrapGame() {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.08);
 
     if (isPaused) {
-      // Keep 3D viewport rendered smoothly with 0 gameplay/cutscene dt accumulation
       world.update(0, gameplay.getState(), lastCutsceneFrame);
       requestAnimationFrame(frameLoop);
       return;
@@ -598,7 +727,6 @@ function bootstrapGame() {
     requestAnimationFrame(frameLoop);
   }
 
-  // Render initial scenic Start Screen frame & check initial mobile orientation
   const initialState = gameplay.getState();
   world.update(0.016, initialState, null);
   evaluateViewportOrientation();
@@ -609,6 +737,8 @@ function bootstrapGame() {
     start: () => startGame(),
     restart: (seed) => restartGame(seed),
     jump: () => triggerJump(),
+    releaseJump: () => triggerReleaseJump(),
+    fastFall: () => triggerFastFall(),
     pause: (reason = 'manual') => pauseGame(reason),
     resume: () => resumeGame(),
     isPaused: () => isPaused,

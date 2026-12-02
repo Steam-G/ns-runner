@@ -55,6 +55,37 @@ function createFallbackParticleTextures() {
     ctx.fillRect(4, 4, 2, 2);
   });
 
+  const flower = makePixelTexture(20, (ctx) => {
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(9, 11, 2, 7);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(4, 3, 12, 10);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(5, 4, 10, 8);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(8, 6, 4, 4);
+  });
+
+  const dew = makePixelTexture(12, (ctx) => {
+    ctx.fillStyle = '#06b6d4';
+    ctx.fillRect(4, 2, 4, 8);
+    ctx.fillRect(3, 4, 6, 5);
+    ctx.fillStyle = '#a5f3fc';
+    ctx.fillRect(4, 3, 3, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(5, 3, 1, 2);
+  });
+
+  const banana = makePixelTexture(20, (ctx) => {
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(8, 2, 4, 3);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(3, 8, 14, 6);
+    ctx.fillRect(7, 4, 6, 7);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(5, 9, 10, 3);
+  });
+
   const heart = makePixelTexture(16, (ctx) => {
     const rows = [
       '..111..111..',
@@ -113,7 +144,18 @@ function createFallbackParticleTextures() {
     ctx.fillRect(7, 4, 2, 7);
   });
 
-  return { mud, smoke, leaf, petal, heart, sparkle, butterflyFrames: [butterflyA, butterflyB] };
+  return {
+    mud,
+    smoke,
+    leaf,
+    petal,
+    flower,
+    dew,
+    banana,
+    heart,
+    sparkle,
+    butterflyFrames: [butterflyA, butterflyB],
+  };
 }
 
 /**
@@ -121,7 +163,8 @@ function createFallbackParticleTextures() {
  * - Mud droplet bursts & expanding ground ring on faceplant
  * - White chakra smoke puff + swirling Konoha leaves on double jump
  * - Sakura petal trail & 3D orbiting pixel butterfly when bouquetStage === 5
- * - Flower pickup sparkles & rock-stumble dropped petal
+ * - Flower pickup sparkles & blinking parabolic dropped flower sprite
+ * - Frog bounce dew splash, angry bee sting sparks & kicked banana peel projectile
  * - Crimson/pink pixel hearts & golden sparkles during lake endings (reflected in WaterMirror!)
  * - Ambient biome dust motes / glowing spores / leaves
  */
@@ -136,7 +179,7 @@ export class Particles3D {
     this.tex = createFallbackParticleTextures();
     this.planeGeom = new THREE.PlaneGeometry(1, 1);
 
-    // Expanding ground chakra/mud rings
+    // Expanding ground chakra/mud/frog rings
     this.ringGeom = new THREE.RingGeometry(0.25, 0.42, 20);
     this.ringGeom.rotateX(-Math.PI / 2);
 
@@ -228,6 +271,8 @@ export class Particles3D {
     color = '#ffffff',
     spin = 0,
     additive = false,
+    blink = false,
+    allowBelowGround = false,
   }) {
     let item = this.pool.pop();
     if (!item) {
@@ -264,6 +309,8 @@ export class Particles3D {
       age: 0,
       life,
       spin,
+      blink: Boolean(blink),
+      allowBelowGround: Boolean(allowBelowGround),
     });
   }
 
@@ -318,7 +365,6 @@ export class Particles3D {
     const puffTex = this._getWorldTex('chakra_puff', this.tex.smoke);
     this._spawnGroundRing(x, y - 0.1, z, '#bae6fd', 2.1, 0.42);
 
-    // Billowing white chakra smoke clouds
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       this._spawnParticle({
@@ -338,7 +384,6 @@ export class Particles3D {
       });
     }
 
-    // Swirling green Konoha leaves & cyan chakra sparks
     for (let i = 0; i < 12; i++) {
       const isSpark = i % 2 === 0;
       this._spawnParticle({
@@ -395,10 +440,31 @@ export class Particles3D {
   }
 
   /**
-   * Dropped blossom + dust puff when stumbling on a mossy rock.
+   * Large spinning, blinking dropped flower sprite + petals flying backward along a parabolic arc!
    */
-  emitFlowerDrop(x, y, z = 0.25) {
+  emitFlowerDrop(x, y, z = 0.25, flowerType = 'wildflower') {
+    const flowerTex = this._getWorldTex(flowerType || 'sunflower', this.tex.flower);
     const petalTex = this._getWorldTex('petal', this.tex.petal);
+
+    // Hero visible dropped flower sprite arcing backward
+    this._spawnParticle({
+      x: x - 0.15,
+      y: y + 0.62,
+      z: z + 0.05,
+      vx: -3.2,
+      vy: 4.6,
+      vz: 0.08,
+      gravity: -11.5,
+      size: 0.54,
+      endSize: 0.46,
+      life: 1.05,
+      texture: flowerTex,
+      color: '#ffffff',
+      spin: 9.5,
+      blink: true,
+      allowBelowGround: true,
+    });
+
     for (let i = 0; i < 8; i++) {
       this._spawnParticle({
         x,
@@ -408,12 +474,113 @@ export class Particles3D {
         vy: 2.2 + Math.random() * 2.0,
         vz: (Math.random() - 0.5) * 1.0,
         gravity: -8.5,
-        size: 0.24,
-        endSize: 0.12,
+        size: 0.22,
+        endSize: 0.1,
         life: 0.75,
         texture: petalTex,
         color: i % 2 === 0 ? '#fb7185' : '#fde047',
         spin: 7.0,
+      });
+    }
+  }
+
+  /**
+   * Mount Myoboku Frog Spring launch: emerald/cyan dew splash + spring rings!
+   */
+  emitFrogBounce(x, y = 0.05, z = 0.25) {
+    this._spawnGroundRing(x, y, z, '#4ade80', 2.5, 0.52);
+    this._spawnGroundRing(x, y + 0.04, z, '#67e8f9', 1.7, 0.38);
+
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const isLeaf = i % 3 === 0;
+      const speed = 1.2 + Math.random() * 2.2;
+      this._spawnParticle({
+        x: x + Math.cos(a) * 0.25,
+        y: y + 0.18 + Math.random() * 0.15,
+        z: z + Math.sin(a) * 0.18,
+        vx: Math.cos(a) * speed,
+        vy: 2.4 + Math.random() * 3.4,
+        vz: Math.sin(a) * speed * 0.4,
+        gravity: -9.8,
+        size: isLeaf ? 0.24 : 0.2,
+        endSize: 0.07,
+        life: 0.52 + Math.random() * 0.25,
+        texture: isLeaf ? this.tex.leaf : this.tex.dew,
+        color: isLeaf ? '#86efac' : '#a5f3fc',
+        spin: (Math.random() - 0.5) * 8,
+        additive: !isLeaf,
+      });
+    }
+  }
+
+  /**
+   * Angry Bee Sting: sharp comic amber/crimson zap sparks!
+   */
+  emitBeeSting(x, y = 0.85, z = 0.25) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+      const speed = 1.6 + Math.random() * 2.8;
+      this._spawnParticle({
+        x: x + (Math.random() - 0.5) * 0.25,
+        y: y + (Math.random() - 0.5) * 0.25,
+        z,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed + 0.8,
+        vz: (Math.random() - 0.5) * 0.8,
+        gravity: -3.2,
+        size: 0.26 + (i % 2) * 0.08,
+        endSize: 0.05,
+        life: 0.42 + Math.random() * 0.2,
+        texture: this.tex.sparkle,
+        color: i % 3 === 0 ? '#ef4444' : i % 2 === 0 ? '#facc15' : '#fef08a',
+        spin: (Math.random() - 0.5) * 14,
+        additive: true,
+      });
+    }
+  }
+
+  /**
+   * Slipped Banana Peel: kicks spinning banana_peel flying backward + skid dust puffs!
+   */
+  emitBananaSlip(x, y = 0.08, z = 0.25) {
+    const peelTex = this._getWorldTex('banana_peel', this.tex.banana);
+    const puffTex = this._getWorldTex('chakra_puff', this.tex.smoke);
+
+    // Kicked spinning banana peel projectile
+    this._spawnParticle({
+      x: x - 0.1,
+      y: y + 0.22,
+      z: z + 0.05,
+      vx: -4.1,
+      vy: 4.8,
+      vz: 0.1,
+      gravity: -12.5,
+      size: 0.58,
+      endSize: 0.48,
+      life: 0.95,
+      texture: peelTex,
+      color: '#ffffff',
+      spin: -14.0,
+      allowBelowGround: true,
+    });
+
+    // Sandal skid dust puffs
+    for (let i = 0; i < 8; i++) {
+      this._spawnParticle({
+        x: x + (Math.random() - 0.5) * 0.35,
+        y: y + 0.08 + Math.random() * 0.1,
+        z,
+        vx: -1.4 - Math.random() * 1.6,
+        vy: 0.5 + Math.random() * 1.1,
+        vz: (Math.random() - 0.5) * 0.5,
+        gravity: 0.8,
+        size: 0.28 + Math.random() * 0.12,
+        endSize: 0.52,
+        life: 0.38 + Math.random() * 0.16,
+        texture: puffTex,
+        color: '#fef3c7',
+        spin: (Math.random() - 0.5) * 5,
       });
     }
   }
@@ -497,17 +664,23 @@ export class Particles3D {
       p.mesh.position.y += p.vy * clampedDt;
       p.mesh.position.z += p.vz * clampedDt;
 
-      // Prevent mud droplets from falling infinitely below ground
-      if (p.gravity < -8 && p.mesh.position.y < 0.04) {
+      // Prevent mud droplets from falling infinitely below ground (while letting arc projectiles bounce/arc cleanly)
+      if (!p.allowBelowGround && p.gravity < -8 && p.mesh.position.y < 0.04) {
         p.mesh.position.y = 0.04;
         p.vx *= 0.6;
         p.vy = 0;
+      } else if (p.allowBelowGround && p.mesh.position.y < 0.12 && p.vy < 0) {
+        p.mesh.position.y = 0.12;
+        p.vy = Math.abs(p.vy) * 0.42;
       }
 
       p.mesh.rotation.z += p.spin * clampedDt;
       const s = THREE.MathUtils.lerp(p.size, p.endSize, t);
       p.mesh.scale.set(s, s, 1);
-      p.mat.opacity = t < 0.7 ? 1.0 : 1.0 - (t - 0.7) / 0.3;
+
+      const fade = t < 0.74 ? 1.0 : 1.0 - (t - 0.74) / 0.26;
+      const blinkFactor = p.blink ? (Math.floor(p.age * 22) % 2 === 0 ? 1.0 : 0.42) : 1.0;
+      p.mat.opacity = fade * blinkFactor;
     }
 
     // 2. Update expanding ground rings

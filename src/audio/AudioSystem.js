@@ -382,7 +382,8 @@ export class AudioSystem {
   /**
    * Plays a procedural SFX cue.
    * Supported names: 'jump', 'double_jump', 'flower_pickup', 'flower_drop',
-   * 'root_trip', 'mud_splat', 'rock_hit', 'bouquet_give', 'wipe_cheek',
+   * 'root_trip', 'mud_splat', 'rock_hit', 'frog_bounce', 'bee_sting',
+   * 'banana_slip', 'fast_fall', 'bouquet_give', 'wipe_cheek',
    * 'kiss', 'hand_hold', 'heart'.
    *
    * @param {string} name

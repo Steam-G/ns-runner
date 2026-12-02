@@ -25,7 +25,15 @@ function mapPoseToPortraitExpression(animState, happyUntilMs) {
   if (s === 'faceplant' || s === 'mud_recover' || s === 'muddy_shock') {
     return 'muddy_shock';
   }
-  if (s === 'trip_start' || s === 'rock_stumble' || s === 'tripping') {
+  if (
+    s === 'trip_start' ||
+    s === 'rock_stumble' ||
+    s === 'tripping' ||
+    s === 'banana_slide' ||
+    s === 'sliding' ||
+    s === 'bee_panic' ||
+    s === 'panic'
+  ) {
     return 'tripping';
   }
   if (s === 'blush_happy' || s === 'blush' || s === 'kiss') {
@@ -424,7 +432,7 @@ export class UIManager {
 
     const subtitle = document.createElement('p');
     subtitle.className = 'ns-start-subtitle';
-    subtitle.textContent = 'Мчись сквозь леса Конохи к Зеркальному озеру, собери лучший букет для Саске и открой все 5 концовок встречи!';
+    subtitle.textContent = 'Мчись к Зеркальному озеру сквозь живой лес (🐸 жабы-трамплины, 🐝 сердитые пчёлки и 🍌 банановая кожура), собери букет для Саске и открой все 5 концовок!';
 
     const guideGrid = document.createElement('div');
     guideGrid.className = 'ns-guide-grid';
@@ -434,19 +442,19 @@ export class UIManager {
         icon: '💨',
         tag: '[Пробел / ↑ / Клик]',
         title: 'Двойной прыжок чакры',
-        desc: 'Доставай редкую сакуру и синие ирисы Учиха на верхних ветках!',
+        desc: 'Удерживай прыжок выше ([↓ / S] — быстрый спуск), а 🐸 жабы-трамплины подбросят к сакуре и синим ирисам Учиха!',
       },
       {
         icon: '💦',
         tag: '«Даттебайо!»',
         title: 'Корни и лужи',
-        desc: 'Наруто смешно летит лицом в грязь («Даттебайо!»), спасая букет над головой, но пачкается!',
+        desc: 'Наруто летит лицом в грязь («Даттебайо!»), спасая букет над головой, а на 🍌 банановой кожуре скользит без прыжка!',
       },
       {
         icon: '🪨',
         tag: 'Без Game Over',
         title: 'Камни',
-        desc: 'Споткнёшься и уронишь цветок, но забег продолжается до самого озера!',
+        desc: 'На камнях споткнёшься, а 🐝 сердитая пчёлка ужалит и разгонит — уронишь цветок, но забег идёт до самого озера!',
       },
     ];
 
@@ -986,6 +994,14 @@ export class UIManager {
   triggerNarutoTripShout(mudHits) {
     this._triggerMudSplatAnim();
     return this.speechBubbles.triggerNarutoTripShout(mudHits);
+  }
+
+  triggerNarutoBeeShout(stingCount) {
+    return this.speechBubbles.triggerNarutoBeeShout(stingCount);
+  }
+
+  triggerNarutoBananaShout(slipCount) {
+    return this.speechBubbles.triggerNarutoBananaShout(slipCount);
   }
 
   triggerSasukeLine(endingId, step) {

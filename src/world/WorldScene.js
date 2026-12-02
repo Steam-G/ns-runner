@@ -99,7 +99,41 @@ function createWorldFallbackTextures() {
     ctx.fillRect(0, 0, w, h);
   });
 
-  return { root, rock, flower, glow, shadow };
+  const frog = makeFallbackTex(36, 30, (ctx) => {
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(6, 12, 24, 15);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(8, 10, 20, 14);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillRect(11, 16, 14, 7);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(10, 7, 5, 5);
+    ctx.fillRect(21, 7, 5, 5);
+  });
+
+  const bee = makeFallbackTex(32, 28, (ctx) => {
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(9, 4, 6, 7);
+    ctx.fillRect(17, 4, 6, 7);
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(7, 11, 18, 12);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(9, 12, 4, 10);
+    ctx.fillRect(17, 12, 4, 10);
+  });
+
+  const banana = makeFallbackTex(32, 22, (ctx) => {
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(4, 11, 24, 8);
+    ctx.fillRect(13, 4, 6, 9);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(6, 12, 20, 5);
+    ctx.fillRect(14, 6, 4, 8);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(8, 13, 15, 2);
+  });
+
+  return { root, rock, flower, glow, shadow, frog, bee, banana };
 }
 
 // Custom 3D Glossy Wet Mud Puddle Shader with expanding faceplant splash rings
@@ -378,13 +412,38 @@ export class WorldScene {
     );
   }
 
-  triggerFlowerDropFx(gameplayX, gameplayY = 0) {
+  triggerFlowerDropFx(gameplayX, gameplayY = 0, flowerType = 'sunflower') {
     this.particles.emitFlowerDrop(
       gameplayX * GAMEPLAY_TO_SCENE,
-      gameplayY * GAMEPLAY_TO_SCENE + 0.45,
-      0.28
+      gameplayY * GAMEPLAY_TO_SCENE + 0.35,
+      0.28,
+      flowerType
     );
     this.triggerCameraShake(0.15, 0.24);
+  }
+
+  triggerFrogBounceFx(gameplayX, gameplayY = 0) {
+    this.particles.emitFrogBounce(
+      gameplayX * GAMEPLAY_TO_SCENE,
+      gameplayY * GAMEPLAY_TO_SCENE + 0.06,
+      0.26
+    );
+  }
+
+  triggerBeeStingFx(gameplayX, gameplayY = 0) {
+    this.particles.emitBeeSting(
+      gameplayX * GAMEPLAY_TO_SCENE,
+      gameplayY * GAMEPLAY_TO_SCENE + 0.85,
+      0.27
+    );
+  }
+
+  triggerBananaSlipFx(gameplayX, gameplayY = 0) {
+    this.particles.emitBananaSlip(
+      gameplayX * GAMEPLAY_TO_SCENE,
+      gameplayY * GAMEPLAY_TO_SCENE + 0.1,
+      0.27
+    );
   }
 
   triggerEndingParticles(kind = 'hearts', { count = 8 } = {}) {
@@ -454,6 +513,11 @@ export class WorldScene {
       const obs = obstacles[i];
       const sx = obs.x * GAMEPLAY_TO_SCENE;
       if (sx < minVisX || sx > maxVisX) continue;
+
+      // Banana peel disappears from ground once slipped on (emitBananaSlip kicks it flying!)
+      if (obs.type === 'banana_peel' && obs.hit) {
+        continue;
+      }
       seenObsIds.add(obs.id);
 
       if (obs.type === 'puddle') {
@@ -476,7 +540,6 @@ export class WorldScene {
           mesh.renderOrder = 11;
           this.scene.add(mesh);
 
-          // Also low vertical pixel decal strip so wet mud edge reads crisply from side view
           const rimMat = new THREE.MeshBasicMaterial({
             map: this._getWorldItemTex('puddle', 0, this.fallbacks.root),
             transparent: true,
@@ -497,44 +560,130 @@ export class WorldScene {
           entry.splashStartTime > -100 ? this.time - entry.splashStartTime : -1;
         entry.rimMat.map = this._getWorldItemTex('puddle', 0, this.fallbacks.root);
       } else {
-        // Root or Jagged Hazard Rock 3D Billboard on Naruto's lane
+        // Root, Jagged Rock, Frog Spring, Angry Bee, or Banana Peel 3D Billboard
         let entry = this.obstacleMeshes.get(obs.id);
         if (!entry) {
-          const isRock = obs.type === 'rock';
-          const fallback = isRock ? this.fallbacks.rock : this.fallbacks.root;
+          const fallback =
+            obs.type === 'rock'
+              ? this.fallbacks.rock
+              : obs.type === 'frog_spring'
+                ? this.fallbacks.frog
+                : obs.type === 'angry_bee'
+                  ? this.fallbacks.bee
+                  : obs.type === 'banana_peel'
+                    ? this.fallbacks.banana
+                    : this.fallbacks.root;
+
           const mat = new THREE.MeshBasicMaterial({
             map: this._getWorldItemTex(obs.type, 0, fallback),
             transparent: true,
             alphaTest: 0.05,
           });
           const mesh = new THREE.Mesh(this._sharedUnitQuad, mat);
-          const w = isRock ? 1.04 : 0.86;
-          const h = isRock ? 0.92 : 0.78;
+
+          let w = 0.86;
+          let h = 0.78;
+          let zPos = 0.21;
+          let order = 12;
+          if (obs.type === 'rock') {
+            w = 1.04;
+            h = 0.92;
+            zPos = 0.24;
+            order = 14;
+          } else if (obs.type === 'frog_spring') {
+            w = 0.98;
+            h = 0.82;
+            zPos = 0.24;
+            order = 13;
+          } else if (obs.type === 'angry_bee') {
+            w = 0.8;
+            h = 0.72;
+            zPos = 0.25;
+            order = 14;
+          } else if (obs.type === 'banana_peel') {
+            w = 0.84;
+            h = 0.56;
+            zPos = 0.25;
+            order = 14;
+          }
+
           mesh.scale.set(w, h, 1);
-          mesh.position.set(sx, h * 0.45, isRock ? 0.24 : 0.21);
-          mesh.renderOrder = isRock ? 14 : 12;
+          mesh.position.set(sx, h * 0.45, zPos);
+          mesh.renderOrder = order;
           this.scene.add(mesh);
 
           let shadowMesh = null;
-          if (isRock) {
+          if (obs.type === 'rock' || obs.type === 'frog_spring' || obs.type === 'banana_peel') {
             const shadowMat = new THREE.MeshBasicMaterial({
               map: this.fallbacks.shadow,
               transparent: true,
               depthWrite: false,
-              opacity: 0.72,
+              opacity: 0.7,
             });
             shadowMesh = new THREE.Mesh(this._sharedPuddleQuad, shadowMat);
-            shadowMesh.scale.set(1.06, 1, 0.44);
+            const sw = obs.type === 'banana_peel' ? 0.8 : 1.02;
+            const sd = obs.type === 'banana_peel' ? 0.34 : 0.42;
+            shadowMesh.scale.set(sw, 1, sd);
             shadowMesh.position.set(sx, 0.02, 0.23);
             shadowMesh.renderOrder = 11;
             this.scene.add(shadowMesh);
           }
 
-          entry = { mesh, mat, shadowMesh, type: obs.type };
+          let glowMesh = null;
+          let glowMat = null;
+          if (obs.type === 'angry_bee') {
+            glowMat = new THREE.MeshBasicMaterial({
+              map: this.fallbacks.glow,
+              color: '#facc15',
+              transparent: true,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending,
+              opacity: 0.4,
+            });
+            glowMesh = new THREE.Mesh(this._sharedUnitQuad, glowMat);
+            glowMesh.scale.set(1.25, 1.25, 1);
+            glowMesh.renderOrder = 13;
+            this.scene.add(glowMesh);
+          }
+
+          entry = { mesh, mat, shadowMesh, glowMesh, glowMat, type: obs.type, w, h, seedIdx: i };
           this.obstacleMeshes.set(obs.id, entry);
         }
-        const fallback = entry.type === 'rock' ? this.fallbacks.rock : this.fallbacks.root;
-        entry.mat.map = this._getWorldItemTex(entry.type, 0, fallback);
+
+        const fallback =
+          entry.type === 'rock'
+            ? this.fallbacks.rock
+            : entry.type === 'frog_spring'
+              ? this.fallbacks.frog
+              : entry.type === 'angry_bee'
+                ? this.fallbacks.bee
+                : entry.type === 'banana_peel'
+                  ? this.fallbacks.banana
+                  : this.fallbacks.root;
+
+        let animFrame = 0;
+        if (entry.type === 'frog_spring') {
+          animFrame = Math.floor(this.time * 5 + entry.seedIdx) % 4;
+          entry.mesh.position.set(sx, entry.h * 0.44, 0.24);
+        } else if (entry.type === 'angry_bee') {
+          animFrame = Math.floor(this.time * 16) % 4;
+          const beeSy = (obs.y ?? 18) * GAMEPLAY_TO_SCENE + 0.34;
+          entry.mesh.position.set(sx, beeSy, 0.25);
+          if (entry.glowMesh) {
+            entry.glowMesh.visible = true;
+            entry.glowMesh.position.set(sx, beeSy, 0.22);
+            entry.glowMat.opacity = 0.34 + 0.14 * Math.sin(this.time * 10 + entry.seedIdx);
+          }
+        } else if (entry.type === 'banana_peel') {
+          entry.mesh.position.set(sx, 0.25, 0.25);
+        } else {
+          entry.mesh.position.set(sx, entry.h * 0.45, entry.type === 'rock' ? 0.24 : 0.21);
+        }
+
+        if (entry.shadowMesh) {
+          entry.shadowMesh.position.x = sx;
+        }
+        entry.mat.map = this._getWorldItemTex(entry.type, animFrame, fallback);
       }
     }
 
@@ -544,6 +693,9 @@ export class WorldScene {
       entry.mesh.visible = vis;
       if (entry.shadowMesh) {
         entry.shadowMesh.visible = vis;
+      }
+      if (entry.glowMesh) {
+        entry.glowMesh.visible = vis;
       }
     }
     for (const [id, entry] of this.puddleFloorMeshes.entries()) {
@@ -820,7 +972,10 @@ export class WorldScene {
       biomeWeights,
       narutoPos: this.narutoMesh.position,
       bouquetStage: stateSnapshot.bouquetStage || 0,
-      isRunning: stateSnapshot.phase === 'running' || stateSnapshot.phase === 'stumbling',
+      isRunning:
+        stateSnapshot.phase === 'running' ||
+        stateSnapshot.phase === 'stumbling' ||
+        stateSnapshot.phase === 'sliding',
     });
 
     if (!this.renderer) return;

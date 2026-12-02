@@ -165,6 +165,208 @@ export function buildWorldItemGrid(type, frameIndex = 0) {
       return grid;
     }
 
+    case 'frog_spring': {
+      // Green Mount Myōboku toad (44x36) on mossy tuft with golden toad eyes & 4-frame crouch/sac bounce!
+      const grid = new PixelGrid(44, 36);
+      const phase = f % 4;
+      // Frame 0: alert sit, 1: crouch + big throat sac, 2: upward spring pop, 3: settle
+      const bodyOffsetY = [0, 2, -2, 0][phase];
+      const bodyRx = [11.5, 13.0, 10.2, 11.5][phase];
+      const bodyRy = [7.5, 6.2, 8.5, 7.5][phase];
+      const sacRadius = [3.4, 5.2, 2.8, 4.1][phase];
+
+      const mossDark = '#14532d';
+      const mossMid = '#15803d';
+      const toadDark = '#166534';
+      const toadMid = '#22c55e';
+      const toadBright = '#4ade80';
+      const toadHi = '#bbf7d0';
+      const bellyCream = '#fef3c7';
+      const sacWarm = '#fde68a';
+      const eyeGold = '#facc15';
+      const eyeOrange = '#f97316';
+
+      // Mossy forest pad tuft at ground base
+      grid.fillEllipse(22, 32, 16, 2.6, mossDark);
+      grid.fillEllipse(22, 31, 13, 1.8, mossMid);
+
+      const cy = 22 + bodyOffsetY;
+
+      // Muscular folded hind toad legs ready to spring!
+      grid.fillEllipse(12, cy + 5, 4.5, 3.8, toadDark);
+      grid.fillEllipse(32, cy + 5, 4.5, 3.8, toadDark);
+      grid.fillEllipse(11, cy + 4, 3.2, 2.5, toadMid);
+      grid.fillEllipse(33, cy + 4, 3.2, 2.5, toadMid);
+      // Webbed front/hind toes resting on pad
+      grid.fillRect(7, 30, 6, 2, toadBright);
+      grid.fillRect(31, 30, 6, 2, toadBright);
+
+      // Plump emerald Mount Myōboku toad body
+      grid.fillEllipse(22, cy, bodyRx, bodyRy, toadMid);
+      grid.fillEllipse(22, cy - 2, bodyRx - 2, bodyRy - 2.2, toadBright);
+      // Dorsal toad spots & sunlit back sheen
+      grid.fillCircle(15, cy - 1, 1.4, toadDark);
+      grid.fillCircle(29, cy - 1, 1.4, toadDark);
+      grid.setPixel(20, cy - 5, toadHi);
+      grid.setPixel(24, cy - 5, toadHi);
+
+      // Cream belly & rhythmic inflating vocal throat sac!
+      grid.fillEllipse(22, cy + 3, 7.5, 4.2, bellyCream);
+      grid.fillEllipse(21, cy + 1, sacRadius + 0.8, sacRadius * 0.82, sacWarm);
+      grid.fillEllipse(20, cy, sacRadius * 0.65, sacRadius * 0.52, '#ffffff');
+
+      // Front sturdy toad hands
+      grid.drawLine(16, cy + 4, 15, 30, toadMid, 3);
+      grid.drawLine(28, cy + 4, 29, 30, toadMid, 3);
+
+      // Wide toad smile line
+      grid.drawLine(16, cy - 2, 27, cy - 2, toadDark);
+
+      // Prominent bulging Mount Myōboku orange/gold toad eyes with horizontal bar pupils!
+      const eyeY = cy - Math.round(bodyRy) + 1;
+      grid.fillCircle(16, eyeY, 3.6, toadMid);
+      grid.fillCircle(28, eyeY, 3.6, toadMid);
+      grid.fillCircle(16, eyeY, 2.6, eyeOrange);
+      grid.fillCircle(28, eyeY, 2.6, eyeOrange);
+      grid.fillCircle(16, eyeY - 0.4, 1.8, eyeGold);
+      grid.fillCircle(28, eyeY - 0.4, 1.8, eyeGold);
+      // Dark outlined horizontal toad pupils + catchlight
+      grid.drawLine(14, eyeY, 17, eyeY, PALETTE.outline);
+      grid.drawLine(26, eyeY, 29, eyeY, PALETTE.outline);
+      grid.setPixel(15, eyeY - 1, '#ffffff');
+      grid.setPixel(27, eyeY - 1, '#ffffff');
+
+      grid.applyOutline();
+
+      // Subtle upward spring chevron cue on bounce frame 2
+      if (phase === 2) {
+        grid.drawLine(19, 5, 22, 2, '#86efac');
+        grid.drawLine(22, 2, 25, 5, '#86efac');
+      }
+      return grid;
+    }
+
+    case 'angry_bee': {
+      // Plump yellow-and-black striped anime bumblebee (36x32) with angry >_< brow, fluttering wings & stinger!
+      const grid = new PixelGrid(36, 32);
+      const phase = f % 4;
+      const hoverY = [0, -1, 0, 1][phase];
+      const cx = 19;
+      const cy = 18 + hoverY;
+
+      const yellowBright = '#fde047';
+      const yellowMid = '#facc15';
+      const amberShade = '#ca8a04';
+      const stripeBlack = '#141019';
+      const wingLight = '#ffffff';
+      const wingCyan = '#bae6fd';
+      const wingRim = '#38bdf8';
+
+      // Back wing (behind body)
+      if (phase === 0 || phase === 2) {
+        grid.fillEllipse(cx + 3, cy - 9, 3.5, 5.2, wingCyan);
+        grid.fillEllipse(cx + 3, cy - 9, 2.2, 3.5, wingLight);
+      } else {
+        grid.fillEllipse(cx + 5, cy - 7, 5.0, 3.0, wingCyan);
+      }
+
+      // Sharp rear stinger jutting right-down + front antennae
+      grid.fillPoly([[cx + 9, cy - 1], [cx + 14, cy + 1], [cx + 9, cy + 3]], stripeBlack);
+      grid.drawLine(cx - 7, cy - 5, cx - 10, cy - 9, stripeBlack);
+      grid.drawLine(cx - 5, cy - 6, cx - 7, cy - 10, stripeBlack);
+      grid.setPixel(cx - 10, cy - 9, '#ef4444');
+
+      // Plump fuzzy bumblebee abdomen & head facing LEFT (toward Naruto!)
+      grid.fillEllipse(cx, cy, 9.8, 6.8, yellowMid);
+      grid.fillEllipse(cx - 1, cy - 2, 8.0, 4.2, yellowBright);
+      grid.drawLine(cx - 6, cy + 5, cx + 6, cy + 5, amberShade, 2);
+
+      // Bold black bumblebee stripes clipped cleanly inside body
+      for (const sx of [cx - 2, cx + 3, cx + 7]) {
+        for (let py = cy - 6; py <= cy + 6; py++) {
+          if (grid.isOpaque(sx, py)) grid.setPixel(sx, py, stripeBlack);
+          if (grid.isOpaque(sx + 1, py)) grid.setPixel(sx + 1, py, stripeBlack);
+        }
+      }
+
+      // Expressive furrowed angry face on left!
+      grid.fillRect(cx - 8, cy - 2, 3, 3, '#ffffff');
+      grid.setPixel(cx - 8, cy - 1, stripeBlack);
+      grid.setPixel(cx - 7, cy, '#ef4444'); // fiery angry glint
+      // Deep furrowed angry V-brow (>_< vibe)
+      grid.drawLine(cx - 9, cy - 4, cx - 5, cy - 2, stripeBlack, 2);
+      // Tiny gritted angry mouth
+      grid.drawLine(cx - 8, cy + 3, cx - 5, cy + 3, stripeBlack);
+
+      grid.applyOutline();
+
+      // Translucent fluttering foreground wing across 4 frames
+      if (phase === 0) {
+        grid.fillEllipse(cx - 1, cy - 9, 4.2, 5.8, wingCyan);
+        grid.fillEllipse(cx - 1, cy - 9, 2.8, 4.2, wingLight);
+        grid.drawLine(cx - 4, cy - 12, cx + 2, cy - 12, wingRim);
+      } else if (phase === 1) {
+        grid.fillEllipse(cx - 4, cy - 7, 5.8, 3.2, wingCyan);
+        grid.fillEllipse(cx - 4, cy - 7, 4.0, 2.0, wingLight);
+      } else if (phase === 2) {
+        grid.fillEllipse(cx + 1, cy - 6, 4.8, 2.6, wingLight);
+        grid.drawLine(cx - 3, cy - 6, cx + 5, cy - 6, wingRim);
+      } else {
+        grid.fillEllipse(cx + 3, cy - 8, 5.5, 3.4, wingCyan);
+        grid.fillEllipse(cx + 3, cy - 8, 3.6, 2.0, wingLight);
+      }
+
+      // Comic red anger vein pop above bee!
+      if (phase % 2 === 0) {
+        grid.setPixel(cx - 12, cy - 5, '#ef4444');
+        grid.setPixel(cx - 11, cy - 6, '#ef4444');
+        grid.setPixel(cx - 11, cy - 4, '#ef4444');
+      }
+      return grid;
+    }
+
+    case 'banana_peel': {
+      // Bright golden-yellow 3-petal slipped banana peel (36x24) with dark brown tip & bold 2px outline!
+      const grid = new PixelGrid(36, 24);
+      const peelHi = '#fef08a';
+      const peelYellow = '#facc15';
+      const peelGold = '#eab308';
+      const peelInner = '#fde68a';
+      const tipBrown = '#451a03';
+      const boldOutline = '#140a0a';
+
+      // Left splayed banana petal arching out & curling at tip
+      grid.fillPoly([[17, 9], [12, 11], [5, 17], [4, 20], [10, 19], [16, 14]], peelYellow);
+      grid.drawLine(15, 10, 6, 17, peelHi, 2);
+
+      // Right splayed banana petal arching right & curling up
+      grid.fillPoly([[19, 9], [24, 11], [31, 17], [32, 20], [26, 19], [20, 14]], peelGold);
+      grid.drawLine(20, 10, 29, 17, peelYellow, 2);
+
+      // Center foreground banana petal draping forward
+      grid.fillPoly([[16, 10], [20, 10], [22, 19], [18, 21], [14, 19]], peelYellow);
+      grid.fillPoly([[17, 11], [19, 11], [20, 19], [16, 19]], peelHi);
+      grid.setPixel(13, 18, peelInner);
+      grid.setPixel(23, 18, peelInner);
+
+      // Upright banana stem neck + dark brown banana stem tip!
+      grid.fillRect(16, 6, 4, 5, peelYellow);
+      grid.setPixel(17, 7, peelHi);
+      grid.fillRect(16, 3, 4, 3, tipBrown);
+      grid.setPixel(17, 3, '#78350f');
+
+      // Bold 2px dark outline for 100% turf/soil readability
+      grid.applyOutline(boldOutline);
+      grid.applyOutline(boldOutline);
+
+      // Subtle cartoon shine glint on peel
+      if (f % 2 === 0) {
+        grid.setPixel(9, 15, '#ffffff');
+        grid.setPixel(18, 14, '#ffffff');
+      }
+      return grid;
+    }
+
     case 'wildflower': {
       const grid = new PixelGrid(32, 32);
       const sway = f % 2 === 0 ? 0 : 1;

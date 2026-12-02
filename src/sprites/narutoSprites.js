@@ -28,6 +28,12 @@ function normalizeNarutoAnim(animName) {
     case 'rock_stumble':
     case 'stumble':
       return 'rock_stumble';
+    case 'banana_slide':
+    case 'sliding':
+      return 'banana_slide';
+    case 'bee_panic':
+    case 'panic':
+      return 'bee_panic';
     case 'sheepish':
       return 'sheepish';
     case 'blush_happy':
@@ -695,6 +701,87 @@ export function buildNarutoGrid(animName, frameIndex = 0, dirtLevel = 0, bouquet
       drawNarutoArm(grid, 35, 32 + hopY, 43, 31 + hopY, 48, 29 + hopY, false);
       bouquetAnchor = { x: 50, y: 28 + hopY, upright: false };
     }
+  } else if (anim === 'banana_slide') {
+    // Sliding wildly forward on one sandal, leaning BACK off-balance with back arm windmilling
+    // in panic (shock O_O + sweatDrop) while HEROICALLY stretching bouquet arm straight UP!
+    const phase = f % 4;
+    const windmillY = [17, 23, 29, 22][phase];
+    const windmillX = [11, 9, 12, 14][phase];
+
+    // Windmilling panic back arm
+    drawNarutoArm(grid, 25, 31, 17, 26, windmillX, windmillY, true);
+
+    // Back leg kicked up in air for comic counter-balance + front right sandal skidding forward!
+    drawNarutoLeg(grid, 27, 43, 21, 47, 15, 49 + (phase % 2), {
+      isFrontRight: false,
+      sandalAngle: 'back',
+    });
+    // Backward-tilting torso (leanX = -4)
+    drawNarutoTorso(grid, 29, 30, -4);
+    drawNarutoLeg(grid, 33, 43, 39, 51, 45, 58, {
+      isFrontRight: true,
+      sandalAngle: 'flat',
+    });
+
+    landmarks = drawNarutoHeadUpright(grid, 26, 20, {
+      expression: 'shock',
+      tailPhase: phase,
+      streamTails: true,
+      sweatDrop: true,
+    });
+
+    // Heroic right arm stretched straight UP protecting the spotless bouquet!
+    drawNarutoArm(grid, 32, 30, 36, 25, 38, 21, false);
+    if (bStage > 0) {
+      bouquetAnchor = { x: 39, y: 21, upright: true };
+    }
+  } else if (anim === 'bee_panic') {
+    // Frantic high-speed sprint (4 fast frames) with squeezed wince >o< expression,
+    // free arm flailing wildly & red/yellow sting zaps while clutching bouquet tight forward!
+    const phase = f % 4;
+    const bobY = [0, -2, 0, -1][phase];
+    const strides = [
+      [[22, 47], [12, 55], [40, 46], [47, 56], 'back', 'down'],
+      [[30, 48], [26, 58], [34, 48], [33, 56], 'flat', 'back'],
+      [[40, 46], [47, 55], [22, 47], [13, 55], 'down', 'back'],
+      [[33, 48], [35, 58], [29, 48], [24, 57], 'flat', 'flat'],
+    ][phase];
+
+    // Wildly flailing left arm
+    const flailHand = [[14, 16], [11, 25], [15, 34], [12, 21]][phase];
+    drawNarutoArm(grid, 28, 30 + bobY, 19, 25 + bobY, flailHand[0], flailHand[1], true);
+
+    drawNarutoLeg(
+      grid,
+      28, 41 + bobY,
+      strides[0][0], strides[0][1] + bobY,
+      strides[1][0], strides[1][1],
+      { isFrontRight: false, sandalAngle: strides[4] }
+    );
+    drawNarutoTorso(grid, 30, 28 + bobY, 6);
+    drawNarutoLeg(
+      grid,
+      32, 41 + bobY,
+      strides[2][0], strides[2][1] + bobY,
+      strides[3][0], strides[3][1],
+      { isFrontRight: true, sandalAngle: strides[5] }
+    );
+
+    landmarks = drawNarutoHeadUpright(grid, 39, 20 + bobY, {
+      expression: 'wince',
+      tailPhase: phase * 2,
+      streamTails: true,
+      sweatDrop: true,
+    });
+
+    // Front arm clutching the bouquet tight & safe!
+    if (bStage > 0) {
+      drawNarutoArm(grid, 35, 31 + bobY, 42, 33 + bobY, 47, 30 + bobY, false);
+      bouquetAnchor = { x: 49, y: 29 + bobY, upright: false };
+    } else {
+      const frontFlailY = phase % 2 === 0 ? 20 : 33;
+      drawNarutoArm(grid, 35, 31 + bobY, 43, 27 + bobY, 48, frontFlailY + bobY, false);
+    }
   } else {
     // Upright standing poses: 'idle', 'give_bouquet', 'sheepish', 'blush_happy'
     const breatheY = f % 4 >= 2 ? 1 : 0;
@@ -748,6 +835,23 @@ export function buildNarutoGrid(animName, frameIndex = 0, dirtLevel = 0, bouquet
 
   // Composite persistent mud dirtiness stage (0..3) + optional Sasuke cheekWiped patch
   applyDirtinessOverlay(grid, dirtLevel, landmarks, f, Boolean(opts.cheekWiped));
+
+  // Pose-specific bright comic FX drawn after dirt overlay so they stay crisp & readable
+  if (anim === 'banana_slide') {
+    const shift = (f % 2) * 2;
+    grid.drawLine(30 - shift, 61, 44 - shift, 61, '#fef08a');
+    grid.drawLine(35 + shift, 62, 51, 62, '#e0f2fe');
+    grid.setPixel(52, 59 - (f % 2), '#fde047');
+    grid.setPixel(54, 57, '#ffffff');
+  } else if (anim === 'bee_panic') {
+    // Comic red/yellow bee-sting zaps near Naruto's cheek and hip!
+    const zapShift = f % 2;
+    grid.drawLine(45, 14 + zapShift, 48, 12 + zapShift, '#fde047');
+    grid.setPixel(47, 14 + zapShift, '#ef4444');
+    grid.drawLine(18, 38 - zapShift, 22, 36 - zapShift, '#fde047');
+    grid.setPixel(19, 36 - zapShift, '#ef4444');
+    grid.setPixel(20, 39 - zapShift, '#ef4444');
+  }
 
   // Finally draw held bouquet AFTER mud overlay so Naruto's flowers remain 100% spotless!
   if (bouquetAnchor && bStage > 0) {

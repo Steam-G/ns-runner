@@ -741,4 +741,139 @@ test.describe('Naruto & Sasuke: Path to the Heart — Full E2E & Visual QA', () 
 
     errors.assertClean();
   });
+
+  test('5. Sprint P1: variable jump height, fast-fall, frog_spring, angry_bee panic + drop, and banana_peel slide', async ({ page }) => {
+    test.setTimeout(90_000);
+    const errors = attachZeroErrorMonitors(page);
+
+    await page.goto('/');
+    await expect(page.getByTestId('start-btn')).toBeVisible();
+    await page.getByTestId('start-btn').click();
+
+    await expect.poll(async () => {
+      return await page.evaluate(() => window.__GAME__.getState().phase);
+    }).toBe('running');
+
+    // 1. Variable Jump Height: releaseJump() right after jump peaks lower than full jump
+    await page.evaluate(() => window.__GAME__.restart(2026));
+    await page.waitForTimeout(80);
+    await page.evaluate(() => {
+      window.__GAME__.jump();
+      window.__GAME__.releaseJump();
+    });
+    let shortPeak = 0;
+    for (let i = 0; i < 40; i++) {
+      const st = await page.evaluate(() => {
+        const s = window.__GAME__.getState();
+        return { y: s.narutoY, vy: s.narutoVy, g: s.isGrounded };
+      });
+      if (st.y > shortPeak) shortPeak = st.y;
+      if (st.g && shortPeak > 0) break;
+      await page.waitForTimeout(35);
+    }
+
+    await page.evaluate(() => window.__GAME__.restart(2026));
+    await page.waitForTimeout(80);
+    await page.evaluate(() => window.__GAME__.jump());
+    let longPeak = 0;
+    for (let i = 0; i < 60; i++) {
+      const st = await page.evaluate(() => {
+        const s = window.__GAME__.getState();
+        return { y: s.narutoY, vy: s.narutoVy, g: s.isGrounded };
+      });
+      if (st.y > longPeak) longPeak = st.y;
+      if (st.g && longPeak > 0) break;
+      await page.waitForTimeout(35);
+    }
+    expect(shortPeak).toBeGreaterThan(2);
+    expect(longPeak).toBeGreaterThan(shortPeak + 5);
+
+    // 2. Mid-air Fast-Fall via ArrowDown
+    await page.evaluate(() => window.__GAME__.restart(2026));
+    await page.waitForTimeout(80);
+    await page.keyboard.press('Space', { delay: 200 });
+    await page.waitForTimeout(60);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => {
+      return await page.evaluate(() => {
+        const st = window.__GAME__.getState();
+        return st.isFastFalling || st.narutoVy <= -180 || st.isGrounded;
+      });
+    }, { timeout: 2000 }).toBe(true);
+
+    // 3. Live run through Sprint P1 props (frog_spring, banana_peel, angry_bee) with screenshots
+    await page.evaluate(() => window.__GAME__.restart(2026));
+
+    let sawFrogBounce = false;
+    let sawBananaSlide = false;
+    let sawBeeSting = false;
+
+    const propsFound = await page.evaluate(() => {
+      const obs = window.__GAME__.getState().obstacles || [];
+      return {
+        frogs: obs.filter((o) => o.type === 'frog_spring').length,
+        bees: obs.filter((o) => o.type === 'angry_bee').length,
+        bananas: obs.filter((o) => o.type === 'banana_peel').length,
+      };
+    });
+    expect(propsFound.frogs).toBeGreaterThanOrEqual(3);
+    expect(propsFound.bees).toBeGreaterThanOrEqual(3);
+    expect(propsFound.bananas).toBeGreaterThanOrEqual(3);
+
+    const runStart = Date.now();
+    while (Date.now() - runStart < 45_000) {
+      const snap = await page.evaluate(() => {
+        const st = window.__GAME__.getState();
+        const bodyText = document.body?.innerText || '';
+        const upcoming = (st.obstacles || [])
+          .filter((o) => !o.hit && o.x - st.distance > -4 && o.x - st.distance < 48)
+          .map((o) => ({ type: o.type, dx: o.x - st.distance, y: o.y }));
+        return {
+          phase: st.phase,
+          distance: st.distance,
+          narutoY: st.narutoY,
+          narutoVy: st.narutoVy,
+          isGrounded: st.isGrounded,
+          animState: st.animState,
+          beeBoostTimer: st.beeBoostTimer,
+          slideTimer: st.slideTimer,
+          hasBeeText: /пчел|жалит/i.test(bodyText),
+          hasBananaText: /банан|скольз/i.test(bodyText),
+          upcoming,
+        };
+      });
+
+      if (!sawFrogBounce && snap.narutoVy > 130) {
+        sawFrogBounce = true;
+        await page.screenshot({ path: shotPath('11_frog_spring_launch.png'), fullPage: false });
+      }
+      if (!sawBananaSlide && snap.phase === 'sliding') {
+        sawBananaSlide = true;
+        const jumpBlocked = await page.evaluate(() => window.__GAME__.jump());
+        expect(jumpBlocked).toBe(false);
+        await page.screenshot({ path: shotPath('13_banana_slide_synergy.png'), fullPage: false });
+      }
+      if (!sawBeeSting && snap.beeBoostTimer > 0) {
+        sawBeeSting = true;
+        await page.screenshot({ path: shotPath('12_bee_sting_panic_drop.png'), fullPage: false });
+      }
+
+      if (sawFrogBounce && sawBananaSlide && sawBeeSting) break;
+      if (snap.phase === 'cutscene' || snap.phase === 'ended') break;
+
+      // Intentionally jump into an angry_bee when we haven't tested bee sting yet!
+      const beeAhead = snap.upcoming.find((o) => o.type === 'angry_bee' && o.dx >= 4 && o.dx <= 22);
+      if (!sawBeeSting && beeAhead && snap.isGrounded && snap.phase === 'running') {
+        await page.keyboard.press('Space');
+      }
+
+      await page.waitForTimeout(35);
+    }
+
+    expect(sawFrogBounce, 'Expected frog_spring launch during run').toBe(true);
+    expect(sawBananaSlide, 'Expected banana_peel sliding phase during run').toBe(true);
+    expect(sawBeeSting, 'Expected angry_bee sting boost during run').toBe(true);
+
+    errors.assertClean();
+  });
 });

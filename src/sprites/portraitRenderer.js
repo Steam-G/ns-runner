@@ -9,6 +9,10 @@ function normalizePortraitExpression(expression) {
     case 'tripping':
     case 'trip_start':
     case 'rock_stumble':
+    case 'banana_slide':
+    case 'sliding':
+    case 'bee_panic':
+    case 'panic':
       return 'tripping';
     case 'muddy_shock':
     case 'faceplant':
