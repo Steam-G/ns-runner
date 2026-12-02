@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "description": "Verified audio assets for Naruto & Sasuke: Path to the Heart. Missing or present:false entries seamlessly fall back to procedural Web Audio synthesis (KonohaOstSynth & VoiceAndSfx).",
+  "voices": {
+    "naruto:dattebayo": [
+      {
+        "file": "dattebayo_1.mp3",
+        "present": true,
+        "bytes": 21661,
+        "format": "MP3 (ID3v2)",
+        "gain": 0.92,
+        "description": "Naruto Uzumaki (JP) energetic/frustrated 'Dattebayo!!' exclamation"
+      },
+      {
+        "file": "dattebayo_2.mp3",
+        "present": true,
+        "bytes": 5886,
+        "format": "MP3 (ID3v2)",
+        "gain": 0.95,
+        "description": "Naruto Uzumaki (JP) crisp playful 'Dattebayo!' exclamation"
+      }
+    ],
+    "sasuke:usuratonkachi": [
+      {
+        "file": "usuratonkachi_1.mp3",
+        "present": true,
+        "bytes": 18396,
+        "format": "MP3 (ID3v2)",
+        "gain": 1.35,
+        "description": "Sasuke Uchiha (JP) low tired/exasperated 'Usuratonkachi...' sigh"
+      },
+      {
+        "file": "usuratonkachi_2.mp3",
+        "present": false,
+        "bytes": 0,
+        "format": "MP3/OGG/WAV drop-in",
+        "gain": 1.15,
+        "description": "Optional second Sasuke 'Usuratonkachi' voice variant"
+      }
+    ],
+    "sasuke:hmph_dry": [
+      {
+        "file": "hmph_dry_1.mp3",
+        "present": false,
+        "bytes": 0,
+        "format": "MP3/OGG/WAV drop-in",
+        "gain": 1.1,
+        "description": "Optional Sasuke dry 'Hn...' / 'Hmph' clip (uses procedural baritone nasal exhale synth by default)"
+      }
+    ]
+  },
+  "bgm": {
+    "konoha_run": {
+      "file": "bgm_konoha.mp3",
+      "present": false,
+      "bytes": 0,
+      "format": "MP3/OGG/WAV drop-in",
+      "gain": 0.65,
+      "loop": true,
+      "description": "Optional custom Part 1 Naruto OST / Konohamaru's Theme loop. When false, KonohaOstSynth performs dynamic multi-biome procedural OST arrangement (thicket -> glade -> lake)."
+    }
+  }
+}
